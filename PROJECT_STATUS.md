@@ -6,7 +6,7 @@
 | M2 | IdentityRegistry + tests | Done - see TEST_STATUS.md |
 | M3 | ProvenanceCore + batch registration | Done - see TEST_STATUS.md |
 | M4 | Lifecycle + two-step custody | Done - see TEST_STATUS.md |
-| M5 | Evidence, complaints, disputes | Not started |
+| M5 | Evidence, complaints, disputes | Done - see TEST_STATUS.md |
 | M6 | Integration, full suite, documentation | Not started |
 
 Phase 6 (security validation), Phase 7 (deployment), frontend and V2 are NOT authorized and NOT started.

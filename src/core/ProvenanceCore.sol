@@ -40,6 +40,8 @@ contract ProvenanceCore is IProvenanceCore, Pausable {
     mapping(bytes32 sampleId => bytes32 batchId) private _sampleBatch;
     /// @dev A laboratory report digest may back exactly one batch (blocks replay across batches).
     mapping(bytes32 digest => bytes32 batchId) private _labDigestBatch;
+    uint64 private _complaintCount;
+    mapping(uint64 complaintId => Complaint) private _complaints;
 
     // -------------------------------------------------------------- constructor
     /// @param registry_ Deployed IdentityRegistry (must be a contract).
@@ -177,6 +179,15 @@ contract ProvenanceCore is IProvenanceCore, Pausable {
 
     function _isTransferable(Status s) internal pure returns (bool) {
         return s == Status.Harvested || s == Status.LabTested || s == Status.Packaged;
+    }
+
+    function _isTerminal(Status s) internal pure returns (bool) {
+        return s == Status.Rejected || s == Status.Recalled;
+    }
+
+    /// @dev Statuses from which an auditor may impose a hold or open a dispute.
+    function _isHoldable(Status s) internal pure returns (bool) {
+        return s == Status.Harvested || s == Status.LabTested || s == Status.LabFailed || s == Status.Packaged;
     }
 
     function _isActiveHolder(address account) internal view returns (bool) {
@@ -324,5 +335,203 @@ contract ProvenanceCore is IProvenanceCore, Pausable {
         return _sampleBatch[sampleId];
     }
 
-    // ==== M5: evidence, complaints, disputes ====
+    // ========================================== complaints (record-only)
+    /// @notice Anyone may file a complaint about a non-terminal batch. A complaint is a RECORD only:
+    ///         it never changes the batch status. Only an auditor can accept it into a dispute.
+    /// @dev Open to any address by design (consumers are not registered). Spam costs the filer gas and
+    ///      is bounded in effect: complaints are not iterated on-chain and cannot affect any batch.
+    /// @param evidenceDigest keccak256 of the complaint evidence document (non-zero).
+    /// @param evidenceURI Off-chain reference, 1..256 bytes; emitted, not stored.
+    function fileComplaint(bytes32 batchId, bytes32 evidenceDigest, string calldata evidenceURI)
+        external
+        whenNotPaused
+        returns (uint64 complaintId)
+    {
+        Batch storage b = _existing(batchId);
+        if (_isTerminal(b.status)) revert InvalidStatus(batchId, b.status);
+        _requireDigest(evidenceDigest);
+        _requireURI(evidenceURI);
+
+        complaintId = ++_complaintCount;
+        _complaints[complaintId] = Complaint({
+            batchId: batchId,
+            complainant: msg.sender,
+            filedAt: uint64(block.timestamp),
+            state: ComplaintState.Open,
+            evidenceDigest: evidenceDigest
+        });
+        emit ComplaintFiled(complaintId, batchId, msg.sender, evidenceDigest, evidenceURI);
+    }
+
+    /// @notice An auditor closes an Open complaint without opening a dispute. No effect on the batch.
+    function dismissComplaint(uint64 complaintId, bytes32 reasonDigest) external whenNotPaused onlyActiveRole(Roles.AUDITOR_ROLE) {
+        Complaint storage c = _complaints[complaintId];
+        if (c.state == ComplaintState.None) revert ComplaintNotFound(complaintId);
+        if (c.state != ComplaintState.Open) revert ComplaintNotOpen(complaintId);
+        _requireDigest(reasonDigest);
+        c.state = ComplaintState.Dismissed;
+        emit ComplaintDismissed(complaintId, msg.sender, reasonDigest);
+    }
+
+    // ============================================== auditor: holds and retest
+    /// @notice Precautionary hold with no dispute. Harvested|LabTested|LabFailed|Packaged -> Suspended.
+    /// @dev While Suspended: no lab result, packaging or custody change. Lifted only by a DIFFERENT auditor.
+    ///      A hold changes the on-chain record only; it cannot physically stop a sale.
+    function suspendBatch(bytes32 batchId, bytes32 findingDigest, string calldata findingURI)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.AUDITOR_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (!_isHoldable(b.status)) revert InvalidStatus(batchId, b.status);
+        _requireDigest(findingDigest);
+        _requireURI(findingURI);
+
+        b.statusBeforeHold = b.status;
+        b.holdOpenedBy = msg.sender;
+        _appendEvidence(batchId, EvidenceKind.AuditorFinding, findingDigest, bytes32(0), findingURI);
+        emit BatchSuspended(batchId, msg.sender);
+        _transition(b, batchId, Status.Suspended);
+    }
+
+    /// @notice Lifts a suspension, restoring the EXACT previous status. Suspended -> previous.
+    /// @dev Separation of duties: the auditor who imposed the hold cannot lift it.
+    function reinstateBatch(bytes32 batchId, bytes32 findingDigest, string calldata findingURI)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.AUDITOR_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (b.status != Status.Suspended) revert InvalidStatus(batchId, b.status);
+        if (msg.sender == b.holdOpenedBy) revert SeparationOfDuties(msg.sender);
+        _requireDigest(findingDigest);
+        _requireURI(findingURI);
+
+        Status restored = b.statusBeforeHold;
+        b.holdOpenedBy = address(0);
+        b.statusBeforeHold = Status.Harvested;
+        _appendEvidence(batchId, EvidenceKind.AuditorFinding, findingDigest, bytes32(0), findingURI);
+        emit BatchReinstated(batchId, msg.sender, restored);
+        _transition(b, batchId, restored);
+    }
+
+    /// @notice Auditor permits a new laboratory test after a failure. LabFailed -> Harvested.
+    /// @dev Labs cannot re-test on their own (anti lab-shopping). The new result needs a new sample id and
+    ///      report digest; the failed result stays in the evidence log.
+    function authorizeRetest(bytes32 batchId, bytes32 findingDigest, string calldata findingURI)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.AUDITOR_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (b.status != Status.LabFailed) revert InvalidStatus(batchId, b.status);
+        _requireDigest(findingDigest);
+        _requireURI(findingURI);
+        _appendEvidence(batchId, EvidenceKind.AuditorFinding, findingDigest, bytes32(0), findingURI);
+        emit RetestAuthorized(batchId, msg.sender);
+        _transition(b, batchId, Status.Harvested);
+    }
+
+    /// @notice Auditor rejects a laboratory-failed batch. LabFailed -> Rejected (TERMINAL).
+    function rejectFailedBatch(bytes32 batchId, bytes32 findingDigest, string calldata findingURI)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.AUDITOR_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (b.status != Status.LabFailed) revert InvalidStatus(batchId, b.status);
+        _requireDigest(findingDigest);
+        _requireURI(findingURI);
+        _appendEvidence(batchId, EvidenceKind.AuditorFinding, findingDigest, bytes32(0), findingURI);
+        emit BatchRejected(batchId, msg.sender);
+        _transition(b, batchId, Status.Rejected);
+    }
+
+    // ================================================ auditor: disputes
+    /// @notice Formally accepts a dispute. Harvested|LabTested|LabFailed|Packaged|Suspended -> UnderDispute.
+    /// @param complaintId An Open complaint about this batch, or 0 for an auditor-initiated dispute.
+    function openDispute(bytes32 batchId, uint64 complaintId, bytes32 findingDigest, string calldata findingURI)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.AUDITOR_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (!_isHoldable(b.status) && b.status != Status.Suspended) revert InvalidStatus(batchId, b.status);
+        _requireDigest(findingDigest);
+        _requireURI(findingURI);
+
+        if (complaintId != 0) {
+            Complaint storage c = _complaints[complaintId];
+            if (c.state == ComplaintState.None) revert ComplaintNotFound(complaintId);
+            if (c.state != ComplaintState.Open) revert ComplaintNotOpen(complaintId);
+            if (c.batchId != batchId) revert ComplaintBatchMismatch(complaintId, batchId);
+            c.state = ComplaintState.Accepted;
+        }
+        if (b.status != Status.Suspended) b.statusBeforeHold = b.status; // keep the pre-suspension status
+        b.activeComplaintId = complaintId;
+        b.holdOpenedBy = msg.sender;
+        _appendEvidence(batchId, EvidenceKind.AuditorFinding, findingDigest, bytes32(0), findingURI);
+        emit DisputeOpened(batchId, complaintId, msg.sender);
+        _transition(b, batchId, Status.UnderDispute);
+    }
+
+    /// @notice Resolves an open dispute. The resolving auditor must differ from the one who opened it.
+    /// @dev Outcomes (statusBeforeHold = status before the hold):
+    ///      Dismissed      -> statusBeforeHold (exact restore)
+    ///      RetestRequired -> Harvested       (only if not Packaged)
+    ///      Rejected       -> Rejected        (only if not Packaged; TERMINAL)
+    ///      Recalled       -> Recalled        (only if Packaged;     TERMINAL, never reversible)
+    function resolveDispute(bytes32 batchId, Resolution resolution, bytes32 findingDigest, string calldata findingURI)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.AUDITOR_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (b.status != Status.UnderDispute) revert InvalidStatus(batchId, b.status);
+        if (msg.sender == b.holdOpenedBy) revert SeparationOfDuties(msg.sender);
+        _requireDigest(findingDigest);
+        _requireURI(findingURI);
+
+        Status prev = b.statusBeforeHold;
+        Status to;
+        if (resolution == Resolution.Dismissed) {
+            to = prev;
+        } else if (resolution == Resolution.RetestRequired) {
+            if (prev == Status.Packaged) revert InvalidResolution(resolution, prev);
+            to = Status.Harvested;
+        } else if (resolution == Resolution.Rejected) {
+            if (prev == Status.Packaged) revert InvalidResolution(resolution, prev);
+            to = Status.Rejected;
+        } else {
+            if (prev != Status.Packaged) revert InvalidResolution(resolution, prev);
+            to = Status.Recalled;
+        }
+
+        uint64 cid = b.activeComplaintId;
+        if (cid != 0) {
+            _complaints[cid].state = resolution == Resolution.Dismissed ? ComplaintState.Dismissed : ComplaintState.Upheld;
+        }
+        b.activeComplaintId = 0;
+        b.holdOpenedBy = address(0);
+        b.statusBeforeHold = Status.Harvested;
+
+        _appendEvidence(batchId, EvidenceKind.AuditorFinding, findingDigest, bytes32(0), findingURI);
+        emit DisputeResolved(batchId, resolution, msg.sender);
+        if (to == Status.Rejected) emit BatchRejected(batchId, msg.sender);
+        if (to == Status.Recalled) emit BatchRecalled(batchId, msg.sender);
+        _transition(b, batchId, to);
+    }
+
+    // ===================================================== complaint views
+    /// @notice Total number of complaints ever filed (ids are 1..count).
+    function complaintCount() external view returns (uint64) {
+        return _complaintCount;
+    }
+
+    /// @notice Complaint record. Reverts if the id does not exist.
+    function getComplaint(uint64 complaintId) external view returns (Complaint memory) {
+        Complaint memory c = _complaints[complaintId];
+        if (c.state == ComplaintState.None) revert ComplaintNotFound(complaintId);
+        return c;
+    }
 }

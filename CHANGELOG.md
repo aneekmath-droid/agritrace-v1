@@ -1,5 +1,8 @@
 # Changelog
 ## [Unreleased]
+### M5 - 2026-11-09
+- ProvenanceCore: `fileComplaint`, `dismissComplaint`, `suspendBatch`, `reinstateBatch`, `authorizeRetest`, `rejectFailedBatch`, `openDispute`, `resolveDispute`, `complaintCount`, `getComplaint`.
+- Tests: `test/Disputes.t.sol` (46 tests incl. resolution matrix and 3 fuzz tests).
 ### M4 - 2026-11-09
 - ProvenanceCore: `submitLabResult`, `packageBatch`, `proposeCustodyTransfer`, `acceptCustodyTransfer`, `cancelCustodyTransfer`, evidence append helper and read views (`evidenceCount`, `getEvidence`, `sampleBatch`).
 - Interface: added error `NotActiveHolder`.
