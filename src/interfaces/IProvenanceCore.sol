@@ -116,6 +116,7 @@ interface IProvenanceCore {
     error InvalidURILength(uint256 length);
     error InvalidStatus(bytes32 batchId, Status current);
     error NotCustodian(bytes32 batchId, address caller);
+    error NotActiveHolder(address account);
     error InvalidRecipient(address recipient);
     error TransferPending(bytes32 batchId);
     error NoPendingTransfer(bytes32 batchId);

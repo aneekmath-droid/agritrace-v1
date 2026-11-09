@@ -81,4 +81,46 @@ abstract contract Base is Test {
     function _status(bytes32 id) internal view returns (IProvenanceCore.Status) {
         return core.getBatch(id).status;
     }
+
+    uint256 internal _ctr;
+
+    function _fresh(string memory tag) internal returns (bytes32) {
+        return keccak256(abi.encode(tag, ++_ctr));
+    }
+
+    /// @dev Laboratory `who` records a result with a fresh sample id and report digest.
+    function _lab(address who, bytes32 id, bool passed) internal {
+        bytes32 sample = _fresh("sample");
+        bytes32 digest = _fresh("report");
+        vm.prank(who);
+        core.submitLabResult(id, sample, passed, digest, "ipfs://report");
+    }
+
+    function _labPass(bytes32 id) internal {
+        _lab(lab, id, true);
+    }
+
+    function _labFail(bytes32 id) internal {
+        _lab(lab, id, false);
+    }
+
+    function _transfer(bytes32 id, address from, address to) internal {
+        vm.prank(from);
+        core.proposeCustodyTransfer(id, to);
+        vm.prank(to);
+        core.acceptCustodyTransfer(id);
+    }
+
+    function _package(bytes32 id) internal {
+        vm.prank(packager);
+        core.packageBatch(id, keccak256("seal"));
+    }
+
+    /// @dev Registers a batch and drives it to Packaged held by `packager`.
+    function _packagedBatch() internal returns (bytes32 id) {
+        id = _newBatch();
+        _labPass(id);
+        _transfer(id, producer, packager);
+        _package(id);
+    }
 }

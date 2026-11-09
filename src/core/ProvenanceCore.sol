@@ -33,6 +33,13 @@ contract ProvenanceCore is IProvenanceCore, Pausable {
 
     mapping(bytes32 batchId => Batch) private _batches;
     mapping(address producer => uint64) private _nonces;
+    /// @dev Append-only evidence log per batch. Records are never edited or deleted; a correction
+    ///      is a NEW record. No on-chain code iterates over this array, so growth cannot cause DoS.
+    mapping(bytes32 batchId => EvidenceRecord[]) private _evidence;
+    /// @dev A laboratory sample id may back exactly one batch.
+    mapping(bytes32 sampleId => bytes32 batchId) private _sampleBatch;
+    /// @dev A laboratory report digest may back exactly one batch (blocks replay across batches).
+    mapping(bytes32 digest => bytes32 batchId) private _labDigestBatch;
 
     // -------------------------------------------------------------- constructor
     /// @param registry_ Deployed IdentityRegistry (must be a contract).
@@ -159,12 +166,163 @@ contract ProvenanceCore is IProvenanceCore, Pausable {
         if (len == 0 || len > MAX_URI_BYTES) revert InvalidURILength(len);
     }
 
+    /// @dev Single choke point for status changes: emits StatusChanged and clears any pending
+    ///      custody proposal when the new status does not allow custody transfer.
     function _transition(Batch storage b, bytes32 batchId, Status to) internal {
         Status from = b.status;
         b.status = to;
+        if (b.pendingCustodian != address(0) && !_isTransferable(to)) _clearPendingTransfer(b, batchId);
         emit StatusChanged(batchId, from, to, msg.sender);
     }
 
-    // ==== M4: lifecycle and custody ====
+    function _isTransferable(Status s) internal pure returns (bool) {
+        return s == Status.Harvested || s == Status.LabTested || s == Status.Packaged;
+    }
+
+    function _isActiveHolder(address account) internal view returns (bool) {
+        return registry.isActive(account, Roles.PRODUCER_ROLE) || registry.isActive(account, Roles.PACKAGER_ROLE);
+    }
+
+    function _clearPendingTransfer(Batch storage b, bytes32 batchId) internal {
+        address to = b.pendingCustodian;
+        b.pendingCustodian = address(0);
+        b.transferProposedAt = 0;
+        emit CustodyTransferCancelled(batchId, b.custodian, to, msg.sender);
+    }
+
+    function _appendEvidence(
+        bytes32 batchId,
+        EvidenceKind kind,
+        bytes32 digest,
+        bytes32 sampleId,
+        string calldata uri
+    ) internal returns (uint256 index) {
+        EvidenceRecord[] storage log = _evidence[batchId];
+        index = log.length;
+        log.push(
+            EvidenceRecord({
+                digest: digest,
+                sampleId: sampleId,
+                issuer: msg.sender,
+                submittedAt: uint64(block.timestamp),
+                kind: kind,
+                uri: uri
+            })
+        );
+        emit EvidenceRecorded(batchId, index, kind, msg.sender, digest, sampleId, uri);
+    }
+
+    // ============================================================ lifecycle
+    /// @notice A laboratory records the result for a Harvested batch. Harvested -> LabTested | LabFailed.
+    /// @dev The contract records WHO submitted WHICH digest for WHICH sample id. It cannot verify that the
+    ///      sample came from this batch, that the document is genuine, or that the science is valid.
+    ///      Content integrity (digest) is NOT authenticity (issuer signature, V2) and NOT validity.
+    /// @param sampleId Non-zero laboratory sample identifier; usable for one batch only.
+    /// @param passed Laboratory verdict. Interpretation of quality criteria is off-chain.
+    /// @param reportDigest keccak256 of the raw report document; usable for one batch only.
+    /// @param reportURI Off-chain reference to the report, 1..256 bytes.
+    function submitLabResult(
+        bytes32 batchId,
+        bytes32 sampleId,
+        bool passed,
+        bytes32 reportDigest,
+        string calldata reportURI
+    ) external whenNotPaused onlyActiveRole(Roles.LAB_ROLE) {
+        Batch storage b = _existing(batchId);
+        if (b.status != Status.Harvested) revert InvalidStatus(batchId, b.status);
+        if (sampleId == bytes32(0)) revert InvalidSample();
+        _requireDigest(reportDigest);
+        _requireURI(reportURI);
+        if (_sampleBatch[sampleId] != bytes32(0)) revert SampleAlreadyUsed(sampleId);
+        if (_labDigestBatch[reportDigest] != bytes32(0)) revert EvidenceAlreadyUsed(reportDigest);
+
+        _sampleBatch[sampleId] = batchId;
+        _labDigestBatch[reportDigest] = batchId;
+        _appendEvidence(batchId, EvidenceKind.LabReport, reportDigest, sampleId, reportURI);
+        emit LabResultSubmitted(batchId, msg.sender, sampleId, passed);
+        _transition(b, batchId, passed ? Status.LabTested : Status.LabFailed);
+    }
+
+    /// @notice The current custodian, holding the packager role, seals a LabTested batch. LabTested -> Packaged.
+    /// @param sealDigest keccak256 of the tamper-evident seal / label data (e.g. seal serial numbers); emitted.
+    function packageBatch(bytes32 batchId, bytes32 sealDigest)
+        external
+        whenNotPaused
+        onlyActiveRole(Roles.PACKAGER_ROLE)
+    {
+        Batch storage b = _existing(batchId);
+        if (b.status != Status.LabTested) revert InvalidStatus(batchId, b.status);
+        if (b.custodian != msg.sender) revert NotCustodian(batchId, msg.sender);
+        _requireDigest(sealDigest);
+
+        if (b.pendingCustodian != address(0)) _clearPendingTransfer(b, batchId);
+        emit BatchPackaged(batchId, msg.sender, sealDigest);
+        _transition(b, batchId, Status.Packaged);
+    }
+
+    // ============================================================== custody
+    /// @notice Step 1: the current custodian proposes a transfer to an active producer/packager.
+    /// @dev Custody can change only in Harvested, LabTested and Packaged. An unexpired pending proposal
+    ///      must be cancelled first; an expired one is replaced.
+    function proposeCustodyTransfer(bytes32 batchId, address to) external whenNotPaused {
+        Batch storage b = _existing(batchId);
+        if (!_isTransferable(b.status)) revert InvalidStatus(batchId, b.status);
+        if (b.custodian != msg.sender) revert NotCustodian(batchId, msg.sender);
+        if (!_isActiveHolder(msg.sender)) revert NotActiveHolder(msg.sender);
+        if (to == address(0) || to == msg.sender || !_isActiveHolder(to)) revert InvalidRecipient(to);
+
+        if (b.pendingCustodian != address(0)) {
+            if (block.timestamp <= uint256(b.transferProposedAt) + CUSTODY_PROPOSAL_TTL) revert TransferPending(batchId);
+            _clearPendingTransfer(b, batchId); // stale proposal: replace
+        }
+        b.pendingCustodian = to;
+        b.transferProposedAt = uint64(block.timestamp);
+        emit CustodyTransferProposed(batchId, msg.sender, to);
+    }
+
+    /// @notice Step 2: the proposed recipient explicitly accepts and becomes custodian.
+    /// @dev Both parties must still be active participants at acceptance time.
+    function acceptCustodyTransfer(bytes32 batchId) external whenNotPaused {
+        Batch storage b = _existing(batchId);
+        address to = b.pendingCustodian;
+        if (to == address(0)) revert NoPendingTransfer(batchId);
+        if (msg.sender != to) revert NotPendingRecipient(batchId, msg.sender);
+        if (!_isTransferable(b.status)) revert InvalidStatus(batchId, b.status);
+        if (block.timestamp > uint256(b.transferProposedAt) + CUSTODY_PROPOSAL_TTL) revert ProposalExpired(batchId);
+        if (!_isActiveHolder(to)) revert InvalidRecipient(to);
+        address from = b.custodian;
+        if (!_isActiveHolder(from)) revert NotActiveHolder(from);
+
+        b.custodian = to;
+        b.pendingCustodian = address(0);
+        b.transferProposedAt = 0;
+        emit CustodyTransferAccepted(batchId, from, to);
+    }
+
+    /// @notice Cancels a pending proposal. Either the custodian (withdraw) or the proposed recipient (decline).
+    /// @dev No active-participant check, so a suspended custodian or recipient can still clear the proposal.
+    function cancelCustodyTransfer(bytes32 batchId) external whenNotPaused {
+        Batch storage b = _existing(batchId);
+        if (b.pendingCustodian == address(0)) revert NoPendingTransfer(batchId);
+        if (msg.sender != b.custodian && msg.sender != b.pendingCustodian) revert NotCustodian(batchId, msg.sender);
+        _clearPendingTransfer(b, batchId);
+    }
+
+    // ===================================================== evidence (read side)
+    /// @notice Number of evidence records for a batch.
+    function evidenceCount(bytes32 batchId) external view returns (uint256) {
+        return _evidence[batchId].length;
+    }
+
+    /// @notice Evidence record `index` of a batch. Reverts (array bounds) if out of range.
+    function getEvidence(bytes32 batchId, uint256 index) external view returns (EvidenceRecord memory) {
+        return _evidence[batchId][index];
+    }
+
+    /// @notice Batch a laboratory sample id is bound to (zero if unused).
+    function sampleBatch(bytes32 sampleId) external view returns (bytes32) {
+        return _sampleBatch[sampleId];
+    }
+
     // ==== M5: evidence, complaints, disputes ====
 }
