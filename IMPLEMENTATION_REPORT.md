@@ -52,7 +52,7 @@ D-006 DefaultAdminRules; D-024 sample id and report digest each usable for one b
 - Platform note: the solc and Foundry binaries were taken from GitHub release assets; their hashes are recorded but not compared with independently published checksums.
 
 ## 8. Test integrity notes
-Seven test failures occurred during development and were each investigated: all were mistakes in the tests (wrong expected error selectors, a prank consumed by an intervening external call, a fuzz-dictionary collision with a constant, a missing import), not contract defects. None were skipped or deleted. No contract logic was changed to make a test pass.
+Nine failing tests (from five distinct causes) and one test compile error occurred during development and were each investigated: all were mistakes in the tests (wrong expected error selectors in 3 tests, a prank consumed by an intervening external call affecting 5 tests, a fuzz-dictionary collision with a compile-time constant in 1 test, a missing import), not contract defects. None were skipped or deleted. No contract logic was changed to make a test pass.
 
 ## 9. Next step (needs your authorization)
 Phase 6: independent validation (adversarial and stateful invariant tests, Slither, gas benchmarking, SECURITY_REVIEW.md, THREAT_MODEL.md). Not started.
