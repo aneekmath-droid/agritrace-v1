@@ -1,5 +1,8 @@
 # Changelog
 ## [Unreleased]
+### M6 - 2026-11-09
+- Added `script/Deploy.s.sol`, `test/Integration.t.sol` (10 tests), `docs/ARCHITECTURE.md`; rewrote `README.md`.
+- Deployment verified on a local anvil chain.
 ### M5 - 2026-11-09
 - ProvenanceCore: `fileComplaint`, `dismissComplaint`, `suspendBatch`, `reinstateBatch`, `authorizeRetest`, `rejectFailedBatch`, `openDispute`, `resolveDispute`, `complaintCount`, `getComplaint`.
 - Tests: `test/Disputes.t.sol` (46 tests incl. resolution matrix and 3 fuzz tests).

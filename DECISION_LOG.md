@@ -74,3 +74,10 @@ Full transition table is in docs/ARCHITECTURE.md.
 - **D-040 On-chain status does not stop physical sales.** A hold/recall is a public, tamper-evident signal. Enforcement is procedural (regulator, retailer, consumer verification via QR).
 - **D-041 Complaint filing is blocked on terminal batches** and allowed on held batches.
 - **Testing note:** one failing test was a wrong expectation (a reused complaint fails `ComplaintNotOpen` before the batch-mismatch check); contract unchanged.
+
+## M6 decisions - integration and validation
+- **D-042 Deployment** is a script with the logic in a public `deploy(governance, delay)` function (testable without broadcasting) and post-deployment sanity checks. Order: IdentityRegistry then ProvenanceCore. The script was exercised on a local anvil chain (both transactions succeeded; governance, delay and registry link read back correctly). It has not been run on any public network. Local-run incidents: a wrong test private key typed by hand (no funds, nothing deployed) and a stale broadcast lock; both were environment mistakes, fixed by reading the key from anvil's own log and `--start-fresh`.
+- **D-043 IProvenanceCore declares no function signatures** in V1 (only types, events, errors); the contract is the API. A function interface can be added when a second consumer exists (V2 extension work). Not justified earlier.
+- **D-044 Fuzz/invariant scope.** V1 includes stateless fuzz tests (256 runs each) and a resolution matrix. Stateful invariant testing, static analysis (Slither) and gas benchmarking are Phase 6 work and were NOT done.
+- **D-045 Documented limitations carried forward** (see docs/ARCHITECTURE.md): D-030 stranded custody, D-033 two-auditor requirement, D-039 complaint spam, no signature checks, `block.timestamp` credential expiry.
+- Contract sizes from `forge build --sizes` (optimizer 200 runs): IdentityRegistry runtime 5,806 B; ProvenanceCore runtime 14,106 B (EIP-170 limit 24,576 B).

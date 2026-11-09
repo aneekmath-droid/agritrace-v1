@@ -10,7 +10,7 @@
 EVM target: `cancun`. Optimizer: on, 200 runs. `bytecode_hash = "none"`.
 
 ## OpenZeppelin components used in V1
-- `AccessControl` (IdentityRegistry roles) and `Pausable` (emergency stop).
+- `AccessControlDefaultAdminRules` (an AccessControl extension; IdentityRegistry roles and delayed two-step governance transfer) and `Pausable` (ProvenanceCore emergency stop).
 - NOT used: `Ownable`, `ReentrancyGuard`, `ECDSA` (no V1 need).
 
 ## Verification status
