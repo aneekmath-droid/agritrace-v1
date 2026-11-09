@@ -15,7 +15,21 @@ AgriTrace is a new, independent codebase. Nothing is derived from the baseline s
 - **D-004 Compiler source.** solc taken from the official GitHub release because the sandbox could not reach binaries.soliditylang.org; placed in the Foundry version-manager path so `solc = "0.8.28"` works unchanged for other developers.
 - **D-005 Admin model (proposed, needs approval).** The Phase 4 spec listed both `AccessControl` and `Ownable`. M1 only imports `AccessControl` and `Pausable`; `Ownable` is not used. Final admin model is confirmed at M2.
 
-## Open questions for review (carried to later milestones)
+## Approved by user before M2 (resolves D-005 and the open questions below)
+- **A-1** OpenZeppelin `AccessControl` + `Pausable`, no `Ownable`.
+- **A-2** States `Suspended`, `Recalled`, `LabFailed` included; transitions, recovery conditions and terminal behaviour must be explicit; a recalled batch must never silently return to circulation.
+- **A-3** `AUDITOR_ROLE` included with clearly limited permissions.
+- **A-4** Two-step custody transfer (current custodian proposes; recipient explicitly accepts).
+
+## Open questions for review (superseded by A-1..A-4; kept for history)
 1. Rejection / suspension / recall: spec only defines `UnderDispute -> Rejected`; see M2 questions below.
 2. A lab result of "fail" has no explicit state in the spec.
 3. Role renaming from baseline (Beekeeper to PRODUCER_ROLE, Inspector to LAB_ROLE).
+
+## M2 decisions - IdentityRegistry
+- **D-006 AccessControlDefaultAdminRules instead of bare AccessControl** (needs user confirmation). It is an OpenZeppelin extension in the same pinned v5.2.0 and is still `AccessControl`. Reason: bare AccessControl lets the admin hand over or renounce the admin role in one transaction. The extension enforces one admin, a delayed two-step transfer and blocks instant renouncement. This directly addresses "malicious/compromised administrator" and "role rotation". Cost: ~1 extra inherited contract. Alternative: plain AccessControl (smaller, weaker).
+- **D-007 Minimum admin delay 1 day** enforced in the constructor (`InvalidAdminDelay`). Governance can later change the delay via OZ's own two-step mechanism; that is a known residual risk.
+- **D-008 Wallet identity vs credential.** A participant record stores only `credentialDigest` (bytes32), `validUntil`, `suspended`, `registered`. The credential URI is bounded (1..256 bytes) and emitted, not stored. The contract cannot verify the credential is genuine: governance does that off-chain.
+- **D-009 Roles are granted only to registered participants** and only the four operational roles exist (`UnsupportedRole` otherwise). Governance cannot be a participant (`AdminCannotBeParticipant`) to keep duties separate.
+- **D-010 "Active" = role held AND registered AND not suspended AND not expired.** Expiry uses `block.timestamp` (see audit item on timestamps: acceptable for day-scale credential expiry). Suspension/expiry take effect immediately for every later call because ProvenanceCore will check the registry on each action. Revocation uses OZ `revokeRole` (governance only); participants may `renounceRole` their own role.
+- **D-011 Compiler lint.** `forge build` reports `block-timestamp` lint notes for expiry comparisons. Accepted, not a vulnerability here.

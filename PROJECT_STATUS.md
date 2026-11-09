@@ -1,0 +1,12 @@
+# AgriTrace V1 - Project Status
+
+| Milestone | Scope | Status |
+|---|---|---|
+| M1 | Foundry repo, pinned dependencies | Done (commit ea8307b) |
+| M2 | IdentityRegistry + tests | Done - see TEST_STATUS.md |
+| M3 | ProvenanceCore + batch registration | Not started |
+| M4 | Lifecycle + two-step custody | Not started |
+| M5 | Evidence, complaints, disputes | Not started |
+| M6 | Integration, full suite, documentation | Not started |
+
+Phase 6 (security validation), Phase 7 (deployment), frontend and V2 are NOT authorized and NOT started.

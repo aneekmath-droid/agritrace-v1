@@ -1,5 +1,9 @@
 # Changelog
 ## [Unreleased]
+### M2 - 2026-11-09
+- Added `src/libraries/Roles.sol`, `src/interfaces/IIdentityRegistry.sol`, `src/core/IdentityRegistry.sol`.
+- Added `test/IdentityRegistry.t.sol` (38 tests incl. 2 fuzz tests); removed the temporary `test/Toolchain.t.sol`.
+- Added `script/gen_test_status.sh`, `PROJECT_STATUS.md`, `TEST_STATUS.md`.
 ### M1 - 2026-11-09
 - Initialized Foundry project (`foundry.toml`, `remappings.txt`).
 - Pinned solc 0.8.28, OpenZeppelin v5.2.0 (commit acd4ff7), forge-std v1.17.0.
