@@ -4,7 +4,7 @@
 |---|---|---|
 | M1 | Foundry repo, pinned dependencies | Done (commit ea8307b) |
 | M2 | IdentityRegistry + tests | Done - see TEST_STATUS.md |
-| M3 | ProvenanceCore + batch registration | Not started |
+| M3 | ProvenanceCore + batch registration | Done - see TEST_STATUS.md |
 | M4 | Lifecycle + two-step custody | Not started |
 | M5 | Evidence, complaints, disputes | Not started |
 | M6 | Integration, full suite, documentation | Not started |

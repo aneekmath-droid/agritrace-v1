@@ -1,5 +1,8 @@
 # Changelog
 ## [Unreleased]
+### M3 - 2026-11-09
+- Added `src/interfaces/IProvenanceCore.sol` (all V1 types, events, errors), `src/core/ProvenanceCore.sol` (registration, deterministic IDs, views, pause/unpause).
+- Added `test/utils/Base.sol` and `test/ProvenanceRegistration.t.sol` (35 tests incl. 5 fuzz).
 ### M2 - 2026-11-09
 - Added `src/libraries/Roles.sol`, `src/interfaces/IIdentityRegistry.sol`, `src/core/IdentityRegistry.sol`.
 - Added `test/IdentityRegistry.t.sol` (38 tests incl. 2 fuzz tests); removed the temporary `test/Toolchain.t.sol`.
