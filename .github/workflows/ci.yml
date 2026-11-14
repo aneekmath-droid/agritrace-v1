@@ -1,0 +1,42 @@
+name: AgriTrace V1 CI
+
+on:
+  push:
+    branches: [master, "infra/**", "feature/**", "fix/**"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agritrace-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Foundry build and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+
+      - name: Verify toolchain
+        run: |
+          forge --version
+          forge config
+
+      - name: Build contracts and report sizes
+        run: forge build --sizes
+
+      - name: Run complete test suite
+        run: forge test -vv
