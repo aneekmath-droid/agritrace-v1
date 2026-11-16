@@ -1,0 +1,101 @@
+# Phase 6 - Security review runbook
+
+## Purpose and safety boundary
+
+This phase evaluates the existing AgriTrace V1 contracts without changing contract logic. Automated output is evidence for review, not a security certification. Do not deploy with real value or make compliance claims based on this process.
+
+The scope is:
+- `src/core/IdentityRegistry.sol`
+- `src/core/ProvenanceCore.sol`
+- `src/libraries/Roles.sol`
+- The existing Foundry tests and their stated invariants.
+
+The original implementation commit is the baseline for comparisons. Every suspected issue must be tied to a source location, impact, preconditions, and a reproducible test or trace before it is called a confirmed vulnerability.
+
+## Automated workflow
+
+`.github/workflows/security.yml` runs on:
+- pushes to `phase-6/**`;
+- pull requests targeting `master`;
+- manual dispatch;
+- a weekly scheduled run (Monday 05:23 UTC).
+
+Pinned analysis environment:
+- Foundry v1.9.0;
+- Solidity 0.8.28 from `foundry.toml`;
+- Python 3.12;
+- Slither 0.11.6.
+
+Each run attempts to preserve:
+- `security-run-metadata.txt` - commit, run ID, timestamp and tool versions;
+- `slither-report.json` and `slither.sarif` - machine-readable static-analysis output;
+- `security-summary.md` - detector counts by impact;
+- `phase6-gas-snapshot.txt` - gas snapshot from the current test suite.
+
+Artifacts are retained for 90 days. Slither is run with `--fail-none` so findings do not automatically fail the job; compilation/tool failures still fail the step. This is deliberate during baseline triage: findings must be classified before severity gates are introduced.
+
+## Local reproduction
+
+From the repository root on Linux x86_64, after installing the pinned Foundry toolchain and Python 3.12:
+
+```sh
+python -m pip install "slither-analyzer==0.11.6"
+forge build --sizes
+slither . --exclude-dependencies --json slither-report.json --sarif slither.sarif --fail-none
+forge test --fuzz-runs 1000 -vv
+forge snapshot --snap phase6-gas-snapshot.txt
+```
+
+Record the exact commit SHA and tool versions with every manually produced report. Do not compare gas snapshots from different compiler, optimizer, EVM, or Foundry settings as if they were equivalent.
+
+## Manual review checklist
+
+Review the following attack surfaces against the code and tests:
+
+1. **Identity and governance:** delayed default-admin transfer, sole governance compromise, participant renewal/suspension, role grant/revoke, expired credentials, admin/participant separation.
+2. **Role boundaries:** all entry points enforce the intended active role; role revocation and credential expiry take effect immediately.
+3. **Batch identity:** chain/contract/producer/nonce domain separation, sequential nonce handling, overflow boundary, duplicate prevention.
+4. **Lifecycle:** every allowed and forbidden transition; terminal Rejected/Recalled states; status restoration after holds and disputes.
+5. **Custody:** proposal/acceptance actor checks, expiry boundary, stale proposals, key-loss recovery limitation, status changes clearing pending proposals.
+6. **Evidence:** sample/report replay prevention, digest and URI validation, evidence append-only behavior, distinction between integrity and authenticity.
+7. **Complaints and disputes:** complaint spam/economic griefing, complaint association, auditor separation of duties, resolution matrix and terminal outcomes.
+8. **Pause:** every state-changing function is paused; views remain callable; only governance can pause/unpause.
+9. **External assumptions:** immutable registry address and contract-code check; registry reverts; physical-world and off-chain trust limitations.
+
+The architecture document is the intended specification. Any mismatch between implementation, tests, and architecture must be logged as a question or finding rather than silently resolved by changing code.
+
+## Finding lifecycle
+
+Use one of these statuses for each candidate:
+- **Candidate:** emitted by a tool or reviewer; not yet validated.
+- **Confirmed:** reproduced with a minimal Foundry test/trace and impact/preconditions documented.
+- **Not an issue:** demonstrably intended behavior or false positive, with rationale.
+- **Accepted limitation:** documented trust-model or V1 scope limitation; not represented as a code vulnerability.
+- **Fixed:** remediation exists on a separate branch and has a regression test.
+
+For every confirmed finding, record:
+- unique ID and title;
+- severity and confidence, with rationale;
+- affected contract/function and source lines at the reviewed commit;
+- attacker capability and required preconditions;
+- impact and realistic exploit path;
+- exact reproduction command and test/trace;
+- proposed mitigation and regression test;
+- status and reviewer.
+
+Do not publish exploit details for a live, material vulnerability in a public issue or PR. Coordinate private disclosure with the repository owner first.
+
+## What this workflow does not yet establish
+
+- Slither is a static analyzer; a clean run is not proof of safety.
+- Existing unit/fuzz tests are author-written. Increasing fuzz runs is not equivalent to independent invariant testing.
+- The current suite does not yet contain a dedicated handler-based invariant campaign.
+- Mutation testing is not included in this initial workflow; it needs a deliberate mutation set and review of surviving mutants to avoid meaningless coverage claims.
+- Gas snapshots are a baseline, not an optimization target or proof of economic viability.
+- No external auditor, formal verification, live-chain deployment test, or field validation is implied.
+
+## Report status
+
+Initial status: **pending first automated run and manual triage**.
+
+Do not label the project audited or secure until independent review and all material findings have been addressed and verified.
