@@ -48,7 +48,9 @@ jobs:
           curl --fail --location --silent --show-error https://github.com/ethereum/solidity/releases/download/v0.8.28/solc-static-linux -o "$HOME/.svm/0.8.28/solc-0.8.28"
           echo "9a0fb7e0db2c0641dbae1c5cc645dc686820c83af516226abb1c0a2f76636f25  $HOME/.svm/0.8.28/solc-0.8.28" | sha256sum --check
           chmod +x "$HOME/.svm/0.8.28/solc-0.8.28"
-          echo "$HOME/.svm/0.8.28" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/bin"
+          ln -sf "$HOME/.svm/0.8.28/solc-0.8.28" "$HOME/.local/bin/solc"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Record audit environment
         run: |
