@@ -2,7 +2,6 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {StdInvariant} from "forge-std/StdInvariant.sol";
 import {Base} from "../utils/Base.sol";
 import {IProvenanceCore} from "../../src/interfaces/IProvenanceCore.sol";
 import {ProvenanceCore} from "../../src/core/ProvenanceCore.sol";
@@ -178,7 +177,7 @@ contract AgriTraceHandler is Test {
     }
 }
 
-contract AgriTraceInvariantTest is Base, StdInvariant {
+contract AgriTraceInvariantTest is Base {
     AgriTraceHandler internal handler;
 
     function setUp() public override {
