@@ -85,6 +85,20 @@ For every confirmed finding, record:
 
 Do not publish exploit details for a live, material vulnerability in a public issue or PR. Coordinate private disclosure with the repository owner first.
 
+## Preliminary manual-review candidate
+
+### F-01 - Governance rotation can preserve an operational role on the new admin
+
+- **Status:** Candidate; characterization test added, impact classification pending.
+- **Affected area:** `IdentityRegistry` default-admin rotation and operational-role membership.
+- **Observation:** The existing two-step default-admin transfer accepts a registered participant as the incoming admin. The inherited transfer path does not remove that account's operational roles, and the local `_grantRole` override applies the registration restriction only when granting non-admin roles.
+- **Reproduction:** `forge test --match-test test_AdminTransfer_ExistingParticipantRetainsOperationalRole -vv`.
+- **Expected result of characterization:** the candidate admin is both `isAdmin` and `isActive(..., PRODUCER_ROLE)` after accepting the delayed transfer.
+- **Why it matters:** The architecture states that governance cannot be a participant and cannot exercise batch-operational powers. This path appears to permit role overlap after a governance rotation.
+- **Preconditions:** The current governance intentionally or mistakenly nominates an already registered operational participant as the next admin, and that participant accepts after the delay.
+- **Initial assessment:** This is a policy/invariant mismatch, not evidence of an unauthorised privilege escalation: the outgoing governance controls the nomination. Confirm whether the intended invariant is strict separation at all times. If yes, consider rejecting registered pending admins or explicitly revoking operational roles on acceptance, with tests for both transfer and cancellation paths.
+- **No contract fix is included:** preserve the current behavior until the owner/specification decision and threat impact are reviewed.
+
 ## What this workflow does not yet establish
 
 - Slither is a static analyzer; a clean run is not proof of safety.
