@@ -99,6 +99,32 @@ Do not publish exploit details for a live, material vulnerability in a public is
 - **Initial assessment:** This is a policy/invariant mismatch, not evidence of an unauthorised privilege escalation: the outgoing governance controls the nomination. Confirm whether the intended invariant is strict separation at all times. If yes, consider rejecting registered pending admins or explicitly revoking operational roles on acceptance, with tests for both transfer and cancellation paths.
 - **No contract fix is included:** preserve the current behavior until the owner/specification decision and threat impact are reviewed.
 
+## First automated baseline - 2026-11-16
+
+- **Reviewed commit:** `61737e465c3c01f240f4c26605a39e733f07fe7e` (before the governance-role characterization test was added).
+- **Run:** [GitHub Actions run 43812452406](https://github.com/aneekmath-droid/agritrace-v1/actions/runs/43812452406).
+- **Toolchain:** Foundry 1.9.0, solc 0.8.28, Slither 0.11.6, Python 3.12.16.
+- **Build:** passed.
+- **Foundry:** 186 passed, 0 failed, 0 skipped; 1,000 fuzz runs requested.
+- **Slither:** completed successfully and exported JSON + SARIF.
+- **Gas snapshot:** generated.
+- **Workflow status:** failed only in the report-summary shell step due to a malformed heredoc. The summary step has since been corrected; the next run is the validation of that correction.
+
+### Raw Slither output and preliminary triage
+
+Slither emitted 11 detector records: 1 High, 1 Medium, 7 Low, and 2 Informational. These are detector severities, **not confirmed vulnerability counts**.
+
+| Detector | Raw impact | Preliminary disposition |
+|---|---:|---|
+| `uninitialized-state` on `_evidence` | High | Likely false positive: Solidity mappings and dynamic arrays in mapping values are zero-initialized by default. Verify with focused tests; no manual storage initializer is required for this mapping. |
+| `incorrect-equality` on `ComplaintState.None` | Medium | Likely false positive: equality checks the explicit zero-value sentinel for an enum record that has not been created. |
+| `timestamp` on credential expiry and custody proposal expiry | Low | Review clock assumptions and expiry boundaries. These are intentional time-based rules; assess miner/validator timestamp tolerance against the 1-day credential minimum and 7-day custody TTL. |
+| `timestamp` on `getComplaint` and `batchExists` | Low | Likely detector misclassification: the flagged expressions compare an enum sentinel or zero address, not block time. |
+| `pragma` differences in dependencies | Informational | Expected: project sources pin exact solc 0.8.28 while OpenZeppelin dependencies declare compatible `^0.8.20`. |
+| `cyclomatic-complexity` on `resolveDispute` | Informational | Maintainability note. The branch matrix is explicitly specified and tested; complexity alone is not a vulnerability. |
+
+No Slither detector record has been promoted to a confirmed security vulnerability. The full JSON and SARIF from the first run are retained in its GitHub Actions artifact. The governance-role overlap candidate F-01 is a separate manual specification review and is not part of this Slither count.
+
 ## What this workflow does not yet establish
 
 - Slither is a static analyzer; a clean run is not proof of safety.
