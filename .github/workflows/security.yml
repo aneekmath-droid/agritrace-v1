@@ -21,7 +21,7 @@ jobs:
   security-review:
     name: Static analysis, fuzz regression and gas baseline
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out repository and pinned submodules
         uses: actions/checkout@v4
@@ -73,8 +73,13 @@ jobs:
       - name: Run Slither static analysis
         run: slither . --exclude-dependencies --json slither-report.json --sarif slither.sarif --fail-none
 
-      - name: Run expanded Foundry regression and fuzz suite
-        run: forge test --fuzz-runs 1000 -vv
+      - name: Run expanded Foundry fuzz and invariant campaigns
+        run: FOUNDRY_INVARIANT_RUNS=128 FOUNDRY_INVARIANT_DEPTH=64 forge test --fuzz-runs 1000 -vv
+
+      - name: Run Foundry mutation testing
+        run: |
+          set -o pipefail
+          forge test --mutate -vv 2>&1 | tee mutation-test.log
 
       - name: Capture gas baseline
         run: forge snapshot --snap phase6-gas-snapshot.txt
@@ -100,5 +105,6 @@ jobs:
             slither.sarif
             security-summary.md
             phase6-gas-snapshot.txt
+            mutation-test.log
           if-no-files-found: warn
           retention-days: 90
