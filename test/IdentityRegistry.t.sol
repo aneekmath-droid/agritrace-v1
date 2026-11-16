@@ -336,6 +336,22 @@ contract IdentityRegistryTest is Test {
     }
 
     // ------------------------------------------------------ governance rotation
+    /// @dev Characterizes a policy boundary: admin rotation currently permits an existing
+    ///      participant to become governance without losing its operational role.
+    ///      See docs/SECURITY_REVIEW.md candidate F-01; this is not yet classified as an exploit.
+    function test_AdminTransfer_ExistingParticipantRetainsOperationalRole() public {
+        _registerWithRole(bob, PRODUCER);
+
+        vm.prank(gov);
+        reg.beginDefaultAdminTransfer(bob);
+        vm.warp(block.timestamp + DELAY + 1);
+        vm.prank(bob);
+        reg.acceptDefaultAdminTransfer();
+
+        assertTrue(reg.isAdmin(bob));
+        assertTrue(reg.isActive(bob, PRODUCER));
+    }
+
     function test_AdminTransfer_TwoStepWithDelay() public {
         vm.prank(gov);
         reg.beginDefaultAdminTransfer(bob);
