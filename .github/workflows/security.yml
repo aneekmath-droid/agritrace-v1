@@ -83,21 +83,8 @@ jobs:
         if: always()
         run: |
           if [ -f slither-report.json ]; then
-            python - <<'PY'
-          import json
-          from collections import Counter
-          with open("slither-report.json", encoding="utf-8") as f:
-              report = json.load(f)
-          detectors = report.get("results", {}).get("detectors", [])
-          counts = Counter(item.get("impact", "Unknown") for item in detectors)
-          with open("security-summary.md", "w", encoding="utf-8") as f:
-              f.write("# Automated security scan summary\n\n")
-              f.write(f"Total detector findings: **{len(detectors)}**\n\n")
-              for impact in ("High", "Medium", "Low", "Informational", "Optimization", "Unknown"):
-                  if counts[impact]:
-                      f.write(f"- {impact}: {counts[impact]}\n")
-              f.write("\nThis is automated triage input, not a verified vulnerability count. Each finding requires manual review.\n")
-          cat security-summary.md >> "$GITHUB_STEP_SUMMARY"
+            python -c 'import json; from collections import Counter; r=json.load(open("slither-report.json", encoding="utf-8")); d=r.get("results", {}).get("detectors", []); c=Counter(x.get("impact", "Unknown") for x in d); f=open("security-summary.md", "w", encoding="utf-8"); f.write("# Automated security scan summary\\n\\n" + f"Total detector findings: **{len(d)}**\\n\\n" + "".join(f"- {k}: {c[k]}\\n" for k in ("High", "Medium", "Low", "Informational", "Optimization", "Unknown") if c[k]) + "\\nThis is automated triage input, not a verified vulnerability count. Each finding requires manual review.\\n"); f.close()'
+            cat security-summary.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Slither JSON was not produced; inspect the scan step for compilation or tool errors." >> "$GITHUB_STEP_SUMMARY"
           fi
