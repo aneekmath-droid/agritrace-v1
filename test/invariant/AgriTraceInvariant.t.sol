@@ -168,8 +168,9 @@ contract AgriTraceHandler is Test {
     }
 
     function togglePause() external {
+        bool isPaused = core.paused();
         vm.prank(governance);
-        if (core.paused()) {
+        if (isPaused) {
             try core.unpause() {} catch {}
         } else {
             try core.pause() {} catch {}
