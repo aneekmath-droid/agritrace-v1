@@ -42,7 +42,8 @@ From the repository root on Linux x86_64, after installing the pinned Foundry to
 python -m pip install "slither-analyzer==0.11.6"
 forge build --sizes
 slither . --exclude-dependencies --json slither-report.json --sarif slither.sarif --fail-none
-forge test --fuzz-runs 1000 -vv
+FOUNDRY_INVARIANT_RUNS=128 FOUNDRY_INVARIANT_DEPTH=64 forge test --fuzz-runs 1000 -vv
+forge test --mutate -vv
 forge snapshot --snap phase6-gas-snapshot.txt
 ```
 
@@ -105,7 +106,7 @@ Do not publish exploit details for a live, material vulnerability in a public is
 - **Run:** [GitHub Actions run 43812452406](https://github.com/aneekmath-droid/agritrace-v1/actions/runs/43812452406).
 - **Toolchain:** Foundry 1.9.0, solc 0.8.28, Slither 0.11.6, Python 3.12.16.
 - **Build:** passed.
-- **Foundry:** 186 passed, 0 failed, 0 skipped; 1,000 fuzz runs requested.
+- **Foundry:** 186 passed, 0 failed, 0 skipped; 1,000 fuzz runs requested. This baseline predates the new handler-based invariant suite.
 - **Slither:** completed successfully and exported JSON + SARIF.
 - **Gas snapshot:** generated.
 - **Workflow status:** failed only in the report-summary shell step due to a malformed heredoc. The summary step has since been corrected; the next run is the validation of that correction.
@@ -128,9 +129,9 @@ No Slither detector record has been promoted to a confirmed security vulnerabili
 ## What this workflow does not yet establish
 
 - Slither is a static analyzer; a clean run is not proof of safety.
-- Existing unit/fuzz tests are author-written. Increasing fuzz runs is not equivalent to independent invariant testing.
-- The current suite does not yet contain a dedicated handler-based invariant campaign.
-- Mutation testing is not included in this initial workflow; it needs a deliberate mutation set and review of surviving mutants to avoid meaningless coverage claims.
+- Unit/fuzz/invariant tests are author-written and do not replace independent review.
+- A handler-based stateful invariant campaign now exercises batch registration, lab outcomes, custody transfer, packaging, complaints, holds, disputes, resolution, and pause/unpause. CI runs 128 invariant sequences at depth 64; this is a bounded campaign, not formal verification.
+- Foundry mutation testing now runs with `forge test --mutate`. Surviving mutants must be reviewed: some may be equivalent, unreachable under V1 assumptions, or reveal a missing assertion. A mutation score is not itself a security score.
 - Gas snapshots are a baseline, not an optimization target or proof of economic viability.
 - No external auditor, formal verification, live-chain deployment test, or field validation is implied.
 
