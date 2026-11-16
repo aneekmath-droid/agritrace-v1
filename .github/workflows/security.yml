@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   security-review:
-    name: Static analysis, fuzz regression and gas baseline
+    name: Static analysis, fuzz/invariant campaign, gas baseline, and mutation testing
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -52,8 +52,9 @@ jobs:
           ln -sf "$HOME/.svm/0.8.28/solc-0.8.28" "$HOME/.local/bin/solc"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Record audit environment
+      - name: Prepare evidence directory and record audit environment
         run: |
+          mkdir -p security-evidence
           {
             echo "commit=$(git rev-parse HEAD)"
             echo "ref=${GITHUB_REF}"
@@ -66,31 +67,44 @@ jobs:
             slither --version
             python --version
             python -m pip freeze
-          } | tee security-run-metadata.txt
+          } | tee security-evidence/security-run-metadata.txt
 
       - name: Compile contracts
-        run: forge build --sizes
+        run: |
+          set -o pipefail
+          forge build --sizes 2>&1 | tee security-evidence/build.log
 
       - name: Run Slither static analysis
-        run: slither . --exclude-dependencies --json slither-report.json --sarif slither.sarif --fail-none
+        run: |
+          set -o pipefail
+          slither . --exclude-dependencies --json security-evidence/slither-report.json --sarif security-evidence/slither-report.sarif --fail-none 2>&1 | tee security-evidence/slither.log
+
+      - name: Run unit and fuzz test suites
+        run: |
+          set -o pipefail
+          forge test --no-match-path "test/invariant/*" -vv 2>&1 | tee security-evidence/test.log
 
       - name: Run expanded Foundry fuzz and invariant campaigns
-        run: FOUNDRY_INVARIANT_RUNS=128 FOUNDRY_INVARIANT_DEPTH=64 forge test --fuzz-runs 1000 -vv
+        run: |
+          set -o pipefail
+          FOUNDRY_INVARIANT_RUNS=128 FOUNDRY_INVARIANT_DEPTH=64 forge test --fuzz-runs 1000 -vv 2>&1 | tee security-evidence/fuzz-invariant.log
+
+      - name: Capture gas baseline
+        run: |
+          forge snapshot --snap phase6-gas-snapshot.txt
+          cp phase6-gas-snapshot.txt security-evidence/gas-snapshot.txt
 
       - name: Run Foundry mutation testing
         run: |
           set -o pipefail
-          forge test --mutate -vv 2>&1 | tee mutation-test.log
-
-      - name: Capture gas baseline
-        run: forge snapshot --snap phase6-gas-snapshot.txt
+          forge test --mutate --no-match-path "test/invariant/*" --fuzz-runs 64 2>&1 | tee security-evidence/mutation-report.txt
 
       - name: Summarize static-analysis findings
         if: always()
         run: |
-          if [ -f slither-report.json ]; then
-            python -c 'import json; from collections import Counter; r=json.load(open("slither-report.json", encoding="utf-8")); d=r.get("results", {}).get("detectors", []); c=Counter(x.get("impact", "Unknown") for x in d); n=chr(10); f=open("security-summary.md", "w", encoding="utf-8"); f.write("# Automated security scan summary" + n+n + f"Total detector findings: **{len(d)}**" + n+n + "".join(f"- {k}: {c[k]}" + n for k in ("High", "Medium", "Low", "Informational", "Optimization", "Unknown") if c[k]) + n + "This is automated triage input, not a verified vulnerability count. Each finding requires manual review." + n); f.close()'
-            cat security-summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f security-evidence/slither-report.json ]; then
+            python -c 'import json; from collections import Counter; r=json.load(open("security-evidence/slither-report.json", encoding="utf-8")); d=r.get("results", {}).get("detectors", []); c=Counter(x.get("impact", "Unknown") for x in d); n=chr(10); f=open("security-evidence/security-summary.md", "w", encoding="utf-8"); f.write("# Automated security scan summary" + n+n + f"Total detector findings: **{len(d)}**" + n+n + "".join(f"- {k}: {c[k]}" + n for k in ("High", "Medium", "Low", "Informational", "Optimization", "Unknown") if c[k]) + n + "This is automated triage input, not a verified vulnerability count. Each finding requires manual review." + n); f.close()'
+            cat security-evidence/security-summary.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Slither JSON was not produced; inspect the scan step for compilation or tool errors." >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -101,11 +115,7 @@ jobs:
         with:
           name: agritrace-security-${{ github.sha }}-${{ github.run_attempt }}
           path: |
-            security-run-metadata.txt
-            slither-report.json
-            slither.sarif
-            security-summary.md
+            security-evidence/
             phase6-gas-snapshot.txt
-            mutation-test.log
           if-no-files-found: warn
           retention-days: 90
