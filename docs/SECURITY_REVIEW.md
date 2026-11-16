@@ -22,9 +22,10 @@ The original implementation commit is the baseline for comparisons. Every suspec
 
 Pinned analysis environment:
 - Foundry v1.9.0;
-- Solidity 0.8.28 from `foundry.toml`;
-- Python 3.12;
-- Slither 0.11.6.
+- Solidity 0.8.28 from `foundry.toml` (binary SHA-256 checked);
+- Python 3.12, with the complete `pip freeze` recorded per run;
+- Slither 0.11.6;
+- GitHub Actions dependencies pinned to immutable commit SHAs.
 
 Each run attempts to preserve:
 - `security-run-metadata.txt` - commit, run ID, timestamp and tool versions;
