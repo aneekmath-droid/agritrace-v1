@@ -1,0 +1,108 @@
+name: AgriTrace V1 Security Review
+
+on:
+  push:
+    branches:
+      - "phase-6/**"
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agritrace-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  security-review:
+    name: Static analysis, fuzz regression and gas baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+
+      - name: Set up Python for Slither
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install pinned Slither
+        run: python -m pip install --disable-pip-version-check "slither-analyzer==0.11.6"
+
+      - name: Record audit environment
+        run: |
+          {
+            echo "commit=$(git rev-parse HEAD)"
+            echo "ref=${GITHUB_REF}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "utc_time=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            forge --version
+            solc --version
+            slither --version
+            python --version
+          } | tee security-run-metadata.txt
+
+      - name: Compile contracts
+        run: forge build --sizes
+
+      - name: Run Slither static analysis
+        run: slither . --exclude-dependencies --json slither-report.json --sarif slither.sarif --fail-none
+
+      - name: Run expanded Foundry regression and fuzz suite
+        run: forge test --fuzz-runs 1000 -vv
+
+      - name: Capture gas baseline
+        run: forge snapshot --snap phase6-gas-snapshot.txt
+
+      - name: Summarize static-analysis findings
+        if: always()
+        run: |
+          if [ -f slither-report.json ]; then
+            python - <<'PY'
+          import json
+          from collections import Counter
+          with open("slither-report.json", encoding="utf-8") as f:
+              report = json.load(f)
+          detectors = report.get("results", {}).get("detectors", [])
+          counts = Counter(item.get("impact", "Unknown") for item in detectors)
+          with open("security-summary.md", "w", encoding="utf-8") as f:
+              f.write("# Automated security scan summary\n\n")
+              f.write(f"Total detector findings: **{len(detectors)}**\n\n")
+              for impact in ("High", "Medium", "Low", "Informational", "Optimization", "Unknown"):
+                  if counts[impact]:
+                      f.write(f"- {impact}: {counts[impact]}\n")
+              f.write("\nThis is automated triage input, not a verified vulnerability count. Each finding requires manual review.\n")
+          cat security-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Slither JSON was not produced; inspect the scan step for compilation or tool errors." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload reproducible security evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agritrace-security-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            security-run-metadata.txt
+            slither-report.json
+            slither.sarif
+            security-summary.md
+            phase6-gas-snapshot.txt
+          if-no-files-found: warn
+          retention-days: 90
