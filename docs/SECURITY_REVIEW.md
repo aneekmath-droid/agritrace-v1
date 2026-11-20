@@ -2,7 +2,7 @@
 
 ## Purpose and safety boundary
 
-This phase evaluates the existing AgriTrace V1 contracts without changing contract logic. Automated output is evidence for review, not a security certification. Do not deploy with real value or make compliance claims based on this process.
+Phase 6 evaluates the AgriTrace V1 contracts and includes the targeted remediation and regression tests for manual-review finding F-01. Automated output is evidence for review, not a security certification. Do not deploy with real value or make compliance claims based on this process.
 
 The scope is:
 - `src/core/IdentityRegistry.sol`
@@ -91,15 +91,15 @@ Do not publish exploit details for a live, material vulnerability in a public is
 
 ### F-01 - Governance rotation can preserve an operational role on the new admin
 
-- **Status:** Candidate; characterization test added, impact classification pending.
+- **Status:** Fixed (commit c3b25c9; verified in CI with regression tests).
 - **Affected area:** `IdentityRegistry` default-admin rotation and operational-role membership.
 - **Observation:** The existing two-step default-admin transfer accepts a registered participant as the incoming admin. The inherited transfer path does not remove that account's operational roles, and the local `_grantRole` override applies the registration restriction only when granting non-admin roles.
-- **Reproduction:** `forge test --match-test test_AdminTransfer_ExistingParticipantRetainsOperationalRole -vv`.
+- **Reproduction / Regression tests:** `test_AdminTransfer_ExistingParticipantRetainsOperationalRole` was replaced by `test_AdminTransfer_RejectsRegisteredParticipant` and `test_AdminTransfer_PendingAdminCannotBeRegisteredUntilCancelled` in `test/IdentityRegistry.t.sol`, and `test_Pause_FollowsGovernanceRotation` in `test/ProvenanceRegistration.t.sol` was updated to rotate governance to a non-participant address (`newGov`).
 - **Expected result of characterization:** the candidate admin is both `isAdmin` and `isActive(..., PRODUCER_ROLE)` after accepting the delayed transfer.
 - **Why it matters:** The architecture states that governance cannot be a participant and cannot exercise batch-operational powers. This path appears to permit role overlap after a governance rotation.
 - **Preconditions:** The current governance intentionally or mistakenly nominates an already registered operational participant as the next admin, and that participant accepts after the delay.
 - **Initial assessment:** This is a policy/invariant mismatch, not evidence of an unauthorised privilege escalation: the outgoing governance controls the nomination. Confirm whether the intended invariant is strict separation at all times. If yes, consider rejecting registered pending admins or explicitly revoking operational roles on acceptance, with tests for both transfer and cancellation paths.
-- **No contract fix is included:** preserve the current behavior until the owner/specification decision and threat impact are reviewed.
+- **Remediation:** `IdentityRegistry._beginDefaultAdminTransfer` now reverts with `AdminCannotBeParticipant(newAdmin)` if `_participants[newAdmin].registered` is true, and `IdentityRegistry.registerParticipant` now checks `pendingDefaultAdmin()` and reverts with `AdminCannotBeParticipant(account)` if `account == pendingAdmin`.
 
 ## First automated baseline - 2026-11-16
 
@@ -116,14 +116,14 @@ Do not publish exploit details for a live, material vulnerability in a public is
 
 Slither emitted 11 detector records: 1 High, 1 Medium, 7 Low, and 2 Informational. These are detector severities, **not confirmed vulnerability counts**.
 
-| Detector | Raw impact | Preliminary disposition |
+| Detector | Raw impact | Final disposition (verified 2026-11-21) |
 |---|---:|---|
-| `uninitialized-state` on `_evidence` | High | Likely false positive: Solidity mappings and dynamic arrays in mapping values are zero-initialized by default. Verify with focused tests; no manual storage initializer is required for this mapping. |
-| `incorrect-equality` on `ComplaintState.None` | Medium | Likely false positive: equality checks the explicit zero-value sentinel for an enum record that has not been created. |
-| `timestamp` on credential expiry and custody proposal expiry | Low | Review clock assumptions and expiry boundaries. These are intentional time-based rules; assess miner/validator timestamp tolerance against the 1-day credential minimum and 7-day custody TTL. |
-| `timestamp` on `getComplaint` and `batchExists` | Low | Likely detector misclassification: the flagged expressions compare an enum sentinel or zero address, not block time. |
-| `pragma` differences in dependencies | Informational | Expected: project sources pin exact solc 0.8.28 while OpenZeppelin dependencies declare compatible `^0.8.20`. |
-| `cyclomatic-complexity` on `resolveDispute` | Informational | Maintainability note. The branch matrix is explicitly specified and tested; complexity alone is not a vulnerability. |
+| `uninitialized-state` on `_evidence` | High | **Not an issue (False positive)** — verified in `src/core/ProvenanceCore.sol`; covered by `test_Evidence_ZeroInitializedBeforeFirstRecord`, `test_LabPass_RecordsEvidenceAndEvents`, and `test_Evidence_IsAppendOnlyAndImmutable` in `test/Lifecycle.t.sol`. |
+| `incorrect-equality` on `ComplaintState.None` | Medium | **Not an issue (False positive)** — verified at `ProvenanceCore.sol:369, 465, 534`; discrete enum existence sentinel. |
+| `timestamp` on credential expiry and custody proposal expiry | Low | **Accepted limitation** — verified at `IdentityRegistry.sol:114, 137` and `ProvenanceCore.sol:113, 218, 286, 290, 302, 359`; coarse horizons (1-day minimum credential, 7-day custody TTL, audit timestamps) are insensitive to minor validator clock drift. |
+| `timestamp` on `getComplaint` and `batchExists` | Low | **Not an issue (False positive)** — expressions check enum/address sentinels, not block time. |
+| `pragma` differences in dependencies | Informational | **Not an issue** — all 5 first-party files in `src/` strictly pin `pragma solidity 0.8.28;`; variance is solely from OpenZeppelin dependencies. |
+| `cyclomatic-complexity` on `resolveDispute` | Informational | **Accepted limitation** — reflects the specified dispute-resolution state machine at `ProvenanceCore.sol:484`, covered by dispute and integration tests. |
 
 No Slither detector record has been promoted to a confirmed security vulnerability. The full JSON and SARIF from the first run are retained in its GitHub Actions artifact. The governance-role overlap candidate F-01 is a separate manual specification review and is not part of this Slither count.
 
@@ -138,6 +138,6 @@ No Slither detector record has been promoted to a confirmed security vulnerabili
 
 ## Report status
 
-Initial status: **pending first automated run and manual triage**.
+Status (2026-11-21): **automated baseline completed, all 11 Slither records triaged (0 confirmed vulnerabilities), and F-01 remediated with regression tests (commit c3b25c9); awaiting final Security Review workflow run for refreshed gas/mutation artifacts**.
 
 Do not label the project audited or secure until independent review and all material findings have been addressed and verified.
