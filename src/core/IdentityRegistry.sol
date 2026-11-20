@@ -59,7 +59,10 @@ contract IdentityRegistry is AccessControlDefaultAdminRules, IIdentityRegistry {
         uint64 validUntil
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (account == address(0)) revert ZeroAddress();
-        if (hasRole(DEFAULT_ADMIN_ROLE, account)) revert AdminCannotBeParticipant(account);
+        (address pendingAdmin,) = pendingDefaultAdmin();
+        if (hasRole(DEFAULT_ADMIN_ROLE, account) || account == pendingAdmin) {
+            revert AdminCannotBeParticipant(account);
+        }
         if (_participants[account].registered) revert AlreadyRegistered(account);
         _validateCredential(credentialDigest, credentialURI, validUntil);
 
@@ -135,6 +138,12 @@ contract IdentityRegistry is AccessControlDefaultAdminRules, IIdentityRegistry {
         uint256 len = bytes(uri).length;
         if (len == 0 || len > MAX_URI_BYTES) revert InvalidURILength(len);
         if (validUntil <= block.timestamp) revert InvalidValidity(validUntil);
+    }
+
+    /// @dev Prevents nominating an already-registered participant as governance (F-01).
+    function _beginDefaultAdminTransfer(address newAdmin) internal override {
+        if (_participants[newAdmin].registered) revert AdminCannotBeParticipant(newAdmin);
+        super._beginDefaultAdminTransfer(newAdmin);
     }
 
     /// @dev Operational roles can only be granted to registered participants, and only the four

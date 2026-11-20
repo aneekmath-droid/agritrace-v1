@@ -231,15 +231,16 @@ contract ProvenanceRegistrationTest is Base {
     }
 
     function test_Pause_FollowsGovernanceRotation() public {
+        address newGov = makeAddr("newGovernance");
         vm.prank(gov);
-        reg.beginDefaultAdminTransfer(producer2);
+        reg.beginDefaultAdminTransfer(newGov);
         vm.warp(block.timestamp + 1 days + 1);
-        vm.prank(producer2);
+        vm.prank(newGov);
         reg.acceptDefaultAdminTransfer();
         vm.prank(gov);
         vm.expectRevert(abi.encodeWithSelector(IProvenanceCore.NotGovernance.selector, gov));
         core.pause();
-        vm.prank(producer2);
+        vm.prank(newGov);
         core.pause();
         assertTrue(core.paused());
     }
