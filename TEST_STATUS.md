@@ -1,28 +1,30 @@
 # Test Status
 
-- Milestone: M6 (final V1)
-- Generated: 2026-11-09T20:34:38Z by script/gen_test_status.sh (raw output of `forge test`)
+- Milestone: Phase 6 (v1.0.0-phase6, commit d98bf3d)
+- Generated: 2026-11-21T12:19:00Z via GitHub Actions run 44808800183 (attempt 2, PR #2 merge commit e056fa14faf00006070507cd29436115ea1c5ad8)
 - forge: forge Version: 1.9.0 | solc 0.8.28 | evm cancun | optimizer 200 runs | fuzz runs 256
 - Exit code of forge test: 0
 
 ## Per-suite results
 ```
-Ran 30 tests for test/Custody.t.sol:CustodyTest
-Suite result: ok. 30 passed; 0 failed; 0 skipped; finished in 86.69ms (84.53ms CPU time)
-Ran 46 tests for test/Disputes.t.sol:DisputesTest
-Suite result: ok. 46 passed; 0 failed; 0 skipped; finished in 147.03ms (144.73ms CPU time)
-Ran 38 tests for test/IdentityRegistry.t.sol:IdentityRegistryTest
-Suite result: ok. 38 passed; 0 failed; 0 skipped; finished in 31.34ms (30.38ms CPU time)
 Ran 10 tests for test/Integration.t.sol:IntegrationTest
-Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 4.95ms (3.06ms CPU time)
-Ran 27 tests for test/Lifecycle.t.sol:LifecycleTest
-Suite result: ok. 27 passed; 0 failed; 0 skipped; finished in 109.54ms (107.72ms CPU time)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 7.76ms (5.58ms CPU time)
+Ran 30 tests for test/Custody.t.sol:CustodyTest
+Suite result: ok. 30 passed; 0 failed; 0 skipped; finished in 114.00ms (108.75ms CPU time)
+Ran 28 tests for test/Lifecycle.t.sol:LifecycleTest
+Suite result: ok. 28 passed; 0 failed; 0 skipped; finished in 132.66ms (130.54ms CPU time)
 Ran 35 tests for test/ProvenanceRegistration.t.sol:ProvenanceRegistrationTest
-Suite result: ok. 35 passed; 0 failed; 0 skipped; finished in 53.52ms (50.95ms CPU time)
-Ran 6 test suites in 440.14ms (433.07ms CPU time): 186 tests passed, 0 failed, 0 skipped (186 total tests)
+Suite result: ok. 35 passed; 0 failed; 0 skipped; finished in 69.30ms (66.99ms CPU time)
+Ran 40 tests for test/IdentityRegistry.t.sol:IdentityRegistryTest
+Suite result: ok. 40 passed; 0 failed; 0 skipped; finished in 38.18ms (37.27ms CPU time)
+Ran 46 tests for test/Disputes.t.sol:DisputesTest
+Suite result: ok. 46 passed; 0 failed; 0 skipped; finished in 156.87ms (174.76ms CPU time)
+Ran 6 test suites in 272.73ms (518.77ms CPU time): 189 tests passed, 0 failed, 0 skipped (189 total tests)
 ```
 
 ## Failing or skipped tests
 ```
 none
 ```
+
+Note: The extended fuzz/invariant campaign in `.github/workflows/security.yml` passed 190/190 tests across 7 suites (including `AgriTraceInvariant.t.sol`).

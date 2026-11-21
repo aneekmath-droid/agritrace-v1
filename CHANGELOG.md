@@ -1,5 +1,14 @@
 # Changelog
 ## [Unreleased]
+- Added `script/PostDeployCheck.s.sol` post-deployment verification script.
+- Added `docs/DEPLOYMENT.md` Phase 7 deployment runbook.
+- Added CI Anvil deployment dry-run and post-deploy verification in `.github/workflows/ci.yml`.
+
+## [v1.0.0-phase6] - 2026-11-21
+- Enforced admin/participant role separation in `IdentityRegistry` (F-01 remediation, commit `c3b25c9`) with regression tests in `IdentityRegistry.t.sol`, `Lifecycle.t.sol`, and `ProvenanceRegistration.t.sol`.
+- Added stateful invariant suite (`test/invariant/AgriTraceInvariant.t.sol`), reproducible CI security workflow (`.github/workflows/security.yml`), and `phase6-gas-snapshot.txt`.
+- Completed `docs/SECURITY_REVIEW.md` with triage of all 12 post-fix Slither detector records (0 confirmed vulnerabilities), 189 unit / 190 fuzz+invariant tests passing, and an 84.9% mutation score (run `44808800183`, merged via PR #2 `d98bf3d`).
+
 ### M6 - 2026-11-09
 - Added `script/Deploy.s.sol`, `test/Integration.t.sol` (10 tests), `docs/ARCHITECTURE.md`; rewrote `README.md`.
 - Deployment verified on a local anvil chain.
