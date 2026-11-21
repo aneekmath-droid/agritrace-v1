@@ -336,6 +336,32 @@ contract IdentityRegistryTest is Test {
     }
 
     // ------------------------------------------------------ governance rotation
+    /// @dev Enforces F-01 invariant: an already-registered participant cannot be nominated as governance.
+    function test_AdminTransfer_RejectsRegisteredParticipant() public {
+        _registerWithRole(bob, PRODUCER);
+
+        vm.prank(gov);
+        vm.expectRevert(abi.encodeWithSelector(IIdentityRegistry.AdminCannotBeParticipant.selector, bob));
+        reg.beginDefaultAdminTransfer(bob);
+    }
+
+    /// @dev Enforces F-01 invariant: a pending admin cannot be registered until the transfer is cancelled.
+    function test_AdminTransfer_PendingAdminCannotBeRegisteredUntilCancelled() public {
+        vm.prank(gov);
+        reg.beginDefaultAdminTransfer(bob);
+
+        vm.prank(gov);
+        vm.expectRevert(abi.encodeWithSelector(IIdentityRegistry.AdminCannotBeParticipant.selector, bob));
+        reg.registerParticipant(bob, DIGEST, URI, validUntil);
+
+        vm.prank(gov);
+        reg.cancelDefaultAdminTransfer();
+
+        vm.prank(gov);
+        reg.registerParticipant(bob, DIGEST, URI, validUntil);
+        assertTrue(reg.isActiveParticipant(bob));
+    }
+
     function test_AdminTransfer_TwoStepWithDelay() public {
         vm.prank(gov);
         reg.beginDefaultAdminTransfer(bob);

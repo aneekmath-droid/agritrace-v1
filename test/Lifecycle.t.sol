@@ -187,6 +187,13 @@ contract LifecycleTest is Base {
         core.getEvidence(id, 1);
     }
 
+    function test_Evidence_ZeroInitializedBeforeFirstRecord() public {
+        bytes32 id = _newBatch();
+        assertEq(core.evidenceCount(id), 0);
+        vm.expectRevert(); // empty array has no index 0
+        core.getEvidence(id, 0);
+    }
+
     // ------------------------------------------------------ packaging rules
     function test_Package_FromHarvestedReverts() public {
         bytes32 id = _newBatch();
