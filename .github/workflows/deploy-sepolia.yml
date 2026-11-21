@@ -1,0 +1,182 @@
+name: AgriTrace V1 Deploy (Sepolia)
+
+on:
+  workflow_dispatch:
+    inputs:
+      broadcast:
+        description: "Broadcast live transactions to Sepolia (false = dry-run simulation only)"
+        type: boolean
+        default: false
+      admin_delay:
+        description: "Default admin transfer delay in seconds (>= 86400)"
+        type: string
+        default: "86400"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agritrace-deploy-sepolia
+  cancel-in-progress: false
+
+jobs:
+  deploy-sepolia:
+    name: Deploy to Sepolia
+    runs-on: ubuntu-latest
+    env:
+      SEPOLIA_RPC_URL: ${{ secrets.SEPOLIA_RPC_URL }}
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+      SEPOLIA_GOVERNANCE_ADDRESS: ${{ secrets.SEPOLIA_GOVERNANCE_ADDRESS }}
+      ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+      BROADCAST: ${{ inputs.broadcast }}
+      ADMIN_DELAY: ${{ inputs.admin_delay }}
+    steps:
+      - name: Check out repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install pinned Foundry toolchain
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+
+      - name: Validate inputs and secrets
+        run: |
+          set -e
+
+          if [ -z "$SEPOLIA_RPC_URL" ]; then
+            echo "::error::Secret SEPOLIA_RPC_URL is missing or empty."
+            exit 1
+          fi
+
+          if [ -z "$DEPLOYER_PRIVATE_KEY" ]; then
+            echo "::error::Secret DEPLOYER_PRIVATE_KEY is missing or empty."
+            exit 1
+          fi
+
+          if [ -z "$SEPOLIA_GOVERNANCE_ADDRESS" ]; then
+            echo "::error::Secret SEPOLIA_GOVERNANCE_ADDRESS is missing or empty."
+            exit 1
+          fi
+
+          # Verify ADMIN_DELAY is an integer >= 86400
+          if ! [[ "$ADMIN_DELAY" =~ ^[0-9]+$ ]] || [ "$ADMIN_DELAY" -lt 86400 ]; then
+            echo "::error::ADMIN_DELAY must be an integer >= 86400 (got: $ADMIN_DELAY)."
+            exit 1
+          fi
+
+          # Hard Sepolia safety guard
+          CHAIN_ID=$(cast chain-id --rpc-url "$SEPOLIA_RPC_URL")
+          if [ "$CHAIN_ID" != "11155111" ]; then
+            echo "::error::Connected chain ID is $CHAIN_ID, expected 11155111 (Sepolia). Aborting deployment."
+            exit 1
+          fi
+
+          # Derive deployer address and print address + balance without printing private key
+          DEPLOYER_ADDRESS=$(cast wallet address --private-key "$DEPLOYER_PRIVATE_KEY")
+          DEPLOYER_BALANCE=$(cast balance "$DEPLOYER_ADDRESS" --ether --rpc-url "$SEPOLIA_RPC_URL")
+
+          echo "Sepolia RPC verified (Chain ID: $CHAIN_ID)"
+          echo "Deployer address: $DEPLOYER_ADDRESS"
+          echo "Deployer balance: $DEPLOYER_BALANCE ETH"
+          echo "Governance address: $SEPOLIA_GOVERNANCE_ADDRESS"
+          echo "Admin transfer delay: $ADMIN_DELAY seconds"
+          echo "Broadcast mode: $BROADCAST"
+
+      - name: Build contracts
+        run: forge build --sizes
+
+      - name: Deploy contracts
+        run: |
+          set -e
+
+          if [ "$BROADCAST" = "true" ]; then
+            echo "Starting live Sepolia deployment broadcast..."
+            EXTRA_ARGS=(--broadcast)
+            if [ -n "$ETHERSCAN_API_KEY" ]; then
+              echo "Etherscan API key detected. Enabling verification..."
+              EXTRA_ARGS+=(--verify --etherscan-api-key "$ETHERSCAN_API_KEY")
+            fi
+            GOVERNANCE="$SEPOLIA_GOVERNANCE_ADDRESS" ADMIN_DELAY="$ADMIN_DELAY" forge script script/Deploy.s.sol \
+              --rpc-url "$SEPOLIA_RPC_URL" \
+              --private-key "$DEPLOYER_PRIVATE_KEY" \
+              "${EXTRA_ARGS[@]}"
+          else
+            echo "Running deployment simulation (dry-run, no broadcast)..."
+            GOVERNANCE="$SEPOLIA_GOVERNANCE_ADDRESS" ADMIN_DELAY="$ADMIN_DELAY" forge script script/Deploy.s.sol \
+              --rpc-url "$SEPOLIA_RPC_URL" \
+              --private-key "$DEPLOYER_PRIVATE_KEY"
+          fi
+
+      - name: Post-deploy verification and summary
+        if: inputs.broadcast == true
+        run: |
+          set -e
+
+          BROADCAST_FILE="broadcast/Deploy.s.sol/11155111/run-latest.json"
+          if [ ! -f "$BROADCAST_FILE" ]; then
+            echo "::error::Broadcast file not found at $BROADCAST_FILE"
+            exit 1
+          fi
+
+          REGISTRY=$(jq -r '.transactions[] | select(.contractName == "IdentityRegistry" and .transactionType == "CREATE") | .contractAddress' "$BROADCAST_FILE")
+          CORE=$(jq -r '.transactions[] | select(.contractName == "ProvenanceCore" and .transactionType == "CREATE") | .contractAddress' "$BROADCAST_FILE")
+
+          if [ -z "$REGISTRY" ] || [ "$REGISTRY" = "null" ]; then
+            echo "::error::Failed to extract IdentityRegistry address from $BROADCAST_FILE"
+            exit 1
+          fi
+
+          if [ -z "$CORE" ] || [ "$CORE" = "null" ]; then
+            echo "::error::Failed to extract ProvenanceCore address from $BROADCAST_FILE"
+            exit 1
+          fi
+
+          echo "Extracted IdentityRegistry: $REGISTRY"
+          echo "Extracted ProvenanceCore: $CORE"
+
+          echo "Polling for deployed bytecode on Sepolia RPC..."
+          CODE=""
+          for i in $(seq 1 6); do
+            CODE=$(cast code "$CORE" --rpc-url "$SEPOLIA_RPC_URL" 2>/dev/null || true)
+            if [ -n "$CODE" ] && [ "$CODE" != "0x" ]; then
+              echo "Bytecode visible on attempt $i."
+              break
+            fi
+            echo "Attempt $i: Bytecode not visible yet. Waiting 5s..."
+            sleep 5
+          done
+
+          if [ -z "$CODE" ] || [ "$CODE" = "0x" ]; then
+            echo "::error::Bytecode for ProvenanceCore at $CORE is still 0x after polling."
+            exit 1
+          fi
+
+          echo "Running PostDeployCheck..."
+          REGISTRY="$REGISTRY" \
+          CORE="$CORE" \
+          EXPECTED_GOVERNANCE="$SEPOLIA_GOVERNANCE_ADDRESS" \
+          EXPECTED_MIN_DELAY="$ADMIN_DELAY" \
+          forge script script/PostDeployCheck.s.sol \
+            --rpc-url "$SEPOLIA_RPC_URL"
+
+          echo "### AgriTrace V1 Sepolia Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Parameter | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Network / Chain ID** | Sepolia (\`11155111\`) |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Governance (Admin)** | \`$SEPOLIA_GOVERNANCE_ADDRESS\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **Admin Delay (s)** | \`$ADMIN_DELAY\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **IdentityRegistry** | [\`$REGISTRY\`](https://sepolia.etherscan.io/address/$REGISTRY) |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **ProvenanceCore** | [\`$CORE\`](https://sepolia.etherscan.io/address/$CORE) |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| **F-01 Separation** | PASSED |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload broadcast artifacts
+        if: always() && inputs.broadcast == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sepolia-deployment-broadcast
+          path: broadcast/Deploy.s.sol/11155111/
+          if-no-files-found: ignore
