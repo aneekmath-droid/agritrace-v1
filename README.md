@@ -44,3 +44,21 @@ Order: IdentityRegistry(adminDelay, governance), then ProvenanceCore(registry). 
 
 ## Known limitations (see docs/ARCHITECTURE.md section 7 and 8)
 No signature verification of lab reports; no proof a sample came from its batch; no override if a custodian loses its key; a deployment needs two auditors; complaints can be spammed at the filer's gas cost; governance can be compromised (delay and events make this visible, not impossible); on-chain status cannot stop a physical sale.
+## Sepolia Testnet Deployment
+
+AgriTrace V1 is deployed and verified on the Ethereum Sepolia testnet via GitHub Actions (`AgriTrace V1 Deploy (Sepolia)` run `#6`).
+
+| Component / Parameter | Value |
+| --- | --- |
+| **Network** | Ethereum Sepolia (`Chain ID: 11155111`) |
+| **Deployment Date** | 2026-11-26 |
+| **Commit** | [`8ef08d1`](https://github.com/aneekmath-droid/agritrace-v1/commit/8ef08d165ca50d2a0f4aa727e919639b115e069d) (`master`) |
+| **Toolchain** | Foundry `v1.9.0` |
+| **IdentityRegistry** | [`0x9B5764C324A717BC4e255A7c03937Df421527dea`](https://sepolia.etherscan.io/address/0x9B5764C324A717BC4e255A7c03937Df421527dea) |
+| **ProvenanceCore** | [`0x489e77cA9D60a2d657678ec3243DAf78B2a31eea`](https://sepolia.etherscan.io/address/0x489e77cA9D60a2d657678ec3243DAf78B2a31eea) |
+| **Governance (Admin)** | [`0xB5cAC208f5E13905BC343D80d53bFa22afEd8D8B`](https://sepolia.etherscan.io/address/0xB5cAC208f5E13905BC343D80d53bFa22afEd8D8B) |
+| **Deployer** | [`0x5247eba5FEc828a1bC9C4Cc5A8235612E4A8867d`](https://sepolia.etherscan.io/address/0x5247eba5FEc828a1bC9C4Cc5A8235612E4A8867d) |
+| **Admin Transfer Delay** | `86400` seconds (24 hours) |
+| **Post-Deploy Check (`PostDeployCheck.s.sol`)** | Passed (`F-01 Separation: PASSED`) |
+
+> **Testnet Note:** Governance on Sepolia currently uses an EOA for testnet iteration; production deployments should use a multisig (e.g., Safe) as `GOVERNANCE`.
