@@ -51,12 +51,12 @@ AgriTrace V1 is deployed and verified on the Ethereum Sepolia testnet via GitHub
 | Component / Parameter | Value |
 | --- | --- |
 | **Network** | Ethereum Sepolia (`Chain ID: 11155111`) |
-| **Deployment Date** | 2026-11-26 |
+| **Deployment Date** | 2026-11-27 |
 | **Commit** | [`8ef08d1`](https://github.com/aneekmath-droid/agritrace-v1/commit/8ef08d165ca50d2a0f4aa727e919639b115e069d) (`master`) |
 | **Toolchain** | Foundry `v1.9.0` |
-| **IdentityRegistry** | [`0x9B5764C324A717BC4e255A7c03937Df421527dea`](https://sepolia.etherscan.io/address/0x9B5764C324A717BC4e255A7c03937Df421527dea) |
-| **ProvenanceCore** | [`0x489e77cA9D60a2d657678ec3243DAf78B2a31eea`](https://sepolia.etherscan.io/address/0x489e77cA9D60a2d657678ec3243DAf78B2a31eea) |
-| **Governance (Admin)** | [`0xB5cAC208f5E13905BC343D80d53bFa22afEd8D8B`](https://sepolia.etherscan.io/address/0xB5cAC208f5E13905BC343D80d53bFa22afEd8D8B) |
+| **IdentityRegistry** | [`0x993EeB4a2bB5971f679352a55F807F9C99692138`](https://sepolia.etherscan.io/address/0x993EeB4a2bB5971f679352a55F807F9C99692138) |
+| **ProvenanceCore** | [`0xeE5343f7Cb1CfceC526DB5166E6b4ABFfDFB247B`](https://sepolia.etherscan.io/address/0xeE5343f7Cb1CfceC526DB5166E6b4ABFfDFB247B) |
+| **Governance (Admin)** | [`0xF681b96F671C2D6c2D454e48E1496EaDeA29ddB3`](https://sepolia.etherscan.io/address/0xF681b96F671C2D6c2D454e48E1496EaDeA29ddB3) |
 | **Deployer** | [`0x5247eba5FEc828a1bC9C4Cc5A8235612E4A8867d`](https://sepolia.etherscan.io/address/0x5247eba5FEc828a1bC9C4Cc5A8235612E4A8867d) |
 | **Admin Transfer Delay** | `86400` seconds (24 hours) |
 | **Post-Deploy Check (`PostDeployCheck.s.sol`)** | Passed (`F-01 Separation: PASSED`) |
