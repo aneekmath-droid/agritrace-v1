@@ -1,15 +1,15 @@
 {
   "network": "sepolia",
   "chainId": 11155111,
-  "deployedAt": "2026-11-26",
+  "deployedAt": "2026-11-27",
   "commit": "8ef08d165ca50d2a0f4aa727e919639b115e069d",
   "foundryVersion": "1.9.0",
   "deployer": "0x5247eba5FEc828a1bC9C4Cc5A8235612E4A8867d",
-  "governance": "0xB5cAC208f5E13905BC343D80d53bFa22afEd8D8B",
+  "governance": "0xF681b96F671C2D6c2D454e48E1496EaDeA29ddB3",
   "adminTransferDelaySeconds": 86400,
   "contracts": {
-    "IdentityRegistry": "0x9B5764C324A717BC4e255A7c03937Df421527dea",
-    "ProvenanceCore": "0x489e77cA9D60a2d657678ec3243DAf78B2a31eea"
+    "IdentityRegistry": "0x993EeB4a2bB5971f679352a55F807F9C99692138",
+    "ProvenanceCore": "0xeE5343f7Cb1CfceC526DB5166E6b4ABffDFB247B"
   },
   "checks": {
     "postDeployCheck": "PASSED",
