@@ -46,7 +46,7 @@ Order: IdentityRegistry(adminDelay, governance), then ProvenanceCore(registry). 
 No signature verification of lab reports; no proof a sample came from its batch; no override if a custodian loses its key; a deployment needs two auditors; complaints can be spammed at the filer's gas cost; governance can be compromised (delay and events make this visible, not impossible); on-chain status cannot stop a physical sale.
 ## Sepolia Testnet Deployment
 
-AgriTrace V1 is deployed and verified on the Ethereum Sepolia testnet via GitHub Actions (`AgriTrace V1 Deploy (Sepolia)` run `#6`).
+AgriTrace V1 is deployed and verified on the Ethereum Sepolia testnet via GitHub Actions (`AgriTrace V1 Deploy (Sepolia)` run `#7`).
 
 | Component / Parameter | Value |
 | --- | --- |
