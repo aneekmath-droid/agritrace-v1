@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriTrace V1 — Live Batch Verifier (Sepolia)</title>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #2f81f7;
+      --green-bg: rgba(46, 160, 67, 0.15);
+      --green-bd: #2ea043;
+      --green-tx: #3fb950;
+      --amber-bg: rgba(210, 153, 34, 0.15);
+      --amber-bd: #d29922;
+      --amber-tx: #e3b341;
+      --red-bg: rgba(248, 81, 73, 0.15);
+      --red-bd: #f85149;
+      --red-tx: #ff7b72;
+      --blue-bg: rgba(56, 139, 253, 0.15);
+      --blue-bd: #388bfd;
+      --blue-tx: #58a6ff;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px 16px 48px;
+    }
+    .container { max-width: 780px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
+    .net-pill {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--blue-bg);
+      border: 1px solid var(--blue-bd);
+      color: var(--blue-tx);
+      font-weight: 600;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    .search-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 220px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    button:hover { opacity: 0.92; }
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.82rem;
+      padding: 7px 12px;
+    }
+    .helper-row {
+      margin-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .banner {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      border: 1px solid;
+    }
+    .banner h2 { margin: 0 0 4px; font-size: 1.05rem; }
+    .banner p { margin: 0; font-size: 0.88rem; }
+    .tone-green { background: var(--green-bg); border-color: var(--green-bd); color: var(--green-tx); }
+    .tone-amber { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber-tx); }
+    .tone-blue  { background: var(--blue-bg);  border-color: var(--blue-bd);  color: var(--blue-tx); }
+    .tone-red   { background: var(--red-bg);   border-color: var(--red-bd);   color: var(--red-tx); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    .field {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .field .k { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .field .v {
+      margin-top: 4px;
+      font-size: 0.9rem;
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .field .v.plain { font-family: inherit; font-weight: 600; }
+    a { color: var(--blue-tx); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .section-title { margin: 0 0 12px; font-size: 1rem; }
+    .evidence-item {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      font-size: 0.85rem;
+    }
+    .evidence-item:last-child { margin-bottom: 0; }
+    .tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-right: 6px;
+      background: var(--blue-bg);
+      color: var(--blue-tx);
+      border: 1px solid var(--blue-bd);
+    }
+
+    .qr-wrap {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    #qrcode {
+      background: #ffffff;
+      padding: 10px;
+      border-radius: 10px;
+      display: inline-block;
+    }
+    .qr-actions { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 200px; }
+    .qr-url {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      word-break: break-all;
+    }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .hidden { display: none; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    footer {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>AgriTrace V1 — Batch Verifier</h1>
+      <span class="net-pill">Ethereum Sepolia (11155111)</span>
+    </header>
+
+    <div class="card">
+      <label for="batchInput">Batch ID (bytes32)</label>
+      <div class="search-row">
+        <input id="batchInput" type="text" placeholder="0x..." spellcheck="false" autocomplete="off" />
+        <button id="verifyBtn" type="button">Verify On-Chain</button>
+      </div>
+      <div class="helper-row">
+        <span>Reads live state directly from <code>ProvenanceCore</code>—no wallet required.</span>
+        <button id="demoBtn" class="secondary" type="button">Load Live Honey Batch</button>
+      </div>
+    </div>
+
+    <div id="statusMsg" class="card hidden"></div>
+
+    <div id="results" class="hidden">
+      <div id="verdictBanner" class="banner"></div>
+
+      <div class="card">
+        <h3 class="section-title">On-Chain Provenance Record</h3>
+        <div id="batchGrid" class="grid"></div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Evidence Trail (<span id="evCount">0</span>)</h3>
+        <div id="evidenceList" class="muted">No lab reports or auditor findings recorded yet.</div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Shareable Verification QR Code</h3>
+        <div class="qr-wrap">
+          <div id="qrcode"></div>
+          <div class="qr-actions">
+            <div class="muted">Scan with any phone camera to open this exact batch's live on-chain record.</div>
+            <div id="qrUrlText" class="qr-url"></div>
+            <div class="btn-row">
+              <button id="copyLinkBtn" class="secondary" type="button">Copy Link</button>
+              <button id="downloadQrBtn" class="secondary" type="button">Download QR PNG</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      ProvenanceCore:
+      <a href="https://sepolia.etherscan.io/address/0xeE5343f7Cb1CfceC526DB5166E6b4ABffDFB247B" target="_blank" rel="noopener">0xeE53...247B</a>
+      &nbsp;|&nbsp;
+      IdentityRegistry:
+      <a href="https://sepolia.etherscan.io/address/0x993EeB4a2bB5971f679352a55F807F9C99692138" target="_blank" rel="noopener">0x993E...2138</a>
+    </footer>
+  </div>
+
+  <script>
+    const PROVENANCE_CORE = "0xeE5343f7Cb1CfceC526DB5166E6b4ABffDFB247B";
+    const DEMO_BATCH_ID = "0xaba42079b6d5b985198b55b198b90da910bb5cf054e6d4a0ca9cf983acd931c6";
+    const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
+    const ZERO_BYTES32 = "0x0000000000000000000000000000000000000000000000000000000000000000";
+
+    const RPC_URLS = [
+      "https://ethereum-sepolia-rpc.publicnode.com",
+      "https://1rpc.io/sepolia",
+      "https://sepolia.drpc.org",
+      "https://rpc.sepolia.org"
+    ];
+
+    const PROVENANCE_ABI = [
+      "function batchExists(bytes32 batchId) view returns (bool)",
+      "function getBatch(bytes32 batchId) view returns (tuple(bytes32 commodityId, bytes32 originDigest, uint256 massMg, address producer, uint64 createdAt, uint8 status, uint8 statusBeforeHold, address custodian, uint64 transferProposedAt, address pendingCustodian, uint64 activeComplaintId, address holdOpenedBy))",
+      "function evidenceCount(bytes32 batchId) view returns (uint256)",
+      "function getEvidence(bytes32 batchId, uint256 index) view returns (tuple(bytes32 digest, bytes32 sampleId, address issuer, uint64 submittedAt, uint8 kind, string uri))"
+    ];
+
+    // Matches IProvenanceCore.sol enum Status { Harvested, LabTested, LabFailed, Packaged, Suspended, UnderDispute, Rejected, Recalled }
+    const STATUS_META = [
+      { name: "Harvested",    tone: "tone-amber", headline: "In Progress — Harvested (Not Yet Packaged)", desc: "Registered by producer. Awaiting accredited laboratory testing and packaging before consumer sale." },
+      { name: "LabTested",    tone: "tone-blue",  headline: "Lab Passed — Awaiting Packaging",            desc: "Laboratory quality test passed. Not yet sealed by an authorized packager for consumer sale." },
+      { name: "LabFailed",    tone: "tone-red",   headline: "Do Not Sell — Laboratory Test Failed",       desc: "This batch failed laboratory testing. Requires auditor-authorized retest or rejection." },
+      { name: "Packaged",     tone: "tone-green", headline: "Verified Authentic — Packaged for Sale",     desc: "Passed lab testing and sealed by an authorized packager with no active holds or recalls." },
+      { name: "Suspended",    tone: "tone-amber", headline: "On Hold — Suspended by Auditor",             desc: "Precautionary auditor hold is active. Do not purchase until reinstated by a second independent auditor." },
+      { name: "UnderDispute", tone: "tone-red",   headline: "On Hold — Under Formal Dispute",             desc: "A formal dispute has been opened on this batch and is pending independent auditor resolution." },
+      { name: "Rejected",     tone: "tone-red",   headline: "Rejected (Terminal) — Do Not Consume",       desc: "Permanently rejected on-chain. This batch must not be sold or processed." },
+      { name: "Recalled",     tone: "tone-red",   headline: "RECALLED (Terminal) — Do Not Consume",       desc: "Previously packaged batch permanently withdrawn from circulation on-chain." }
+    ];
+
+    const EVIDENCE_KINDS = ["Lab Report", "Auditor Finding"];
+
+    const els = {
+      input: document.getElementById("batchInput"),
+      verifyBtn: document.getElementById("verifyBtn"),
+      demoBtn: document.getElementById("demoBtn"),
+      statusMsg: document.getElementById("statusMsg"),
+      results: document.getElementById("results"),
+      verdictBanner: document.getElementById("verdictBanner"),
+      batchGrid: document.getElementById("batchGrid"),
+      evCount: document.getElementById("evCount"),
+      evidenceList: document.getElementById("evidenceList"),
+      qrcode: document.getElementById("qrcode"),
+      qrUrlText: document.getElementById("qrUrlText"),
+      copyLinkBtn: document.getElementById("copyLinkBtn"),
+      downloadQrBtn: document.getElementById("downloadQrBtn")
+    };
+
+    function showMessage(text, isError = false) {
+      els.statusMsg.classList.remove("hidden");
+      els.statusMsg.style.borderColor = isError ? "var(--red-bd)" : "var(--border)";
+      els.statusMsg.style.color = isError ? "var(--red-tx)" : "var(--muted)";
+      els.statusMsg.textContent = text;
+    }
+
+    function hideMessage() {
+      els.statusMsg.classList.add("hidden");
+    }
+
+    function shortAddr(addr) {
+      return `${addr.slice(0, 8)}...${addr.slice(-6)}`;
+    }
+
+    function addrLink(addr) {
+      return `<a href="https://sepolia.etherscan.io/address/${addr}" target="_blank" rel="noopener">${shortAddr(addr)}</a>`;
+    }
+
+    function formatTime(unixSec) {
+      const n = Number(unixSec);
+      if (!n) return "—";
+      return new Date(n * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function formatMass(massMg) {
+      const mg = BigInt(massMg);
+      if (mg >= 1000000n) {
+        const kg = mg / 1000000n;
+        const rem = (mg % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
+        return rem ? `${kg}.${rem} kg (${mg.toLocaleString()} mg)` : `${kg} kg (${mg.toLocaleString()} mg)`;
+      }
+      if (mg >= 1000n) {
+        const g = mg / 1000n;
+        const rem = (mg % 1000n).toString().padStart(3, "0").replace(/0+$/, "");
+        return rem ? `${g}.${rem} g (${mg.toLocaleString()} mg)` : `${g} g (${mg.toLocaleString()} mg)`;
+      }
+      return `${mg.toLocaleString()} mg`;
+    }
+
+    function decodeCommodity(hex) {
+      const known = ["HONEY", "SAFFRON", "TEA", "LAVENDER"];
+      for (const name of known) {
+        if (ethers.id(name).toLowerCase() === hex.toLowerCase()) {
+          return `${name} (keccak256)`;
+        }
+      }
+      try {
+        const ascii = ethers.decodeBytes32String(hex);
+        if (ascii && /^[\x20-\x7E]+$/.test(ascii)) return ascii;
+      } catch (_) {}
+      return `${hex.slice(0, 14)}...${hex.slice(-8)}`;
+    }
+
+    async function getWorkingContract() {
+      let lastErr;
+      for (const url of RPC_URLS) {
+        try {
+          const provider = new ethers.JsonRpcProvider(url, 11155111, { staticNetwork: true });
+          await provider.getBlockNumber();
+          return new ethers.Contract(PROVENANCE_CORE, PROVENANCE_ABI, provider);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw new Error(`Could not connect to a Sepolia RPC node (${lastErr?.message || "network error"}).`);
+    }
+
+    function fieldCard(label, htmlValue, plain = false) {
+      return `<div class="field"><div class="k">${label}</div><div class="v ${plain ? "plain" : ""}">${htmlValue}</div></div>`;
+    }
+
+    function renderQR(batchId) {
+      const shareUrl = `${window.location.origin}${window.location.pathname}?batchId=${encodeURIComponent(batchId)}`;
+      els.qrcode.innerHTML = "";
+      new QRCode(els.qrcode, {
+        text: shareUrl,
+        width: 164,
+        height: 164,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+      });
+      els.qrUrlText.textContent = shareUrl;
+    }
+
+    async function verifyBatch(rawId) {
+      const batchId = rawId.trim();
+      els.results.classList.add("hidden");
+
+      if (!/^0x[0-9a-fA-F]{64}$/.test(batchId)) {
+        showMessage("Enter a valid 66-character bytes32 Batch ID starting with 0x.", true);
+        return;
+      }
+
+      // Sync URL query param without reloading
+      const url = new URL(window.location.href);
+      url.searchParams.set("batchId", batchId);
+      window.history.replaceState({}, "", url);
+
+      showMessage("Querying Ethereum Sepolia...");
+
+      try {
+        const contract = await getWorkingContract();
+        const exists = await contract.batchExists(batchId);
+        if (!exists) {
+          showMessage("No batch found on Sepolia for this Batch ID.", true);
+          return;
+        }
+
+        const [batch, countBig] = await Promise.all([
+          contract.getBatch(batchId),
+          contract.evidenceCount(batchId)
+        ]);
+
+        const statusIdx = Number(batch.status);
+        const meta = STATUS_META[statusIdx] || {
+          name: `Unknown (${statusIdx})`,
+          tone: "tone-amber",
+          headline: `Status Code ${statusIdx}`,
+          desc: "Unrecognized status code returned by contract."
+        };
+
+        els.verdictBanner.className = `banner ${meta.tone}`;
+        els.verdictBanner.innerHTML = `<h2>${meta.headline}</h2><p>${meta.desc}</p>`;
+
+        const fields = [
+          fieldCard("Lifecycle Status", meta.name, true),
+          fieldCard("Commodity", decodeCommodity(batch.commodityId), true),
+          fieldCard("Net Weight", formatMass(batch.massMg), true),
+          fieldCard("Registered On", formatTime(batch.createdAt), true),
+          fieldCard("Producer", addrLink(batch.producer)),
+          fieldCard("Current Custodian", addrLink(batch.custodian)),
+          fieldCard("Origin Digest", batch.originDigest),
+          fieldCard("Batch ID", batchId)
+        ];
+
+        if (batch.pendingCustodian !== ZERO_ADDR) {
+          fields.push(fieldCard("Pending Custody Recipient", `${addrLink(batch.pendingCustodian)} (proposed ${formatTime(batch.transferProposedAt)})`));
+        }
+        if (batch.holdOpenedBy !== ZERO_ADDR) {
+          const prevStatus = STATUS_META[Number(batch.statusBeforeHold)]?.name || batch.statusBeforeHold;
+          fields.push(fieldCard("Hold Opened By", `${addrLink(batch.holdOpenedBy)} (prior status: ${prevStatus})`));
+        }
+        if (Number(batch.activeComplaintId) > 0) {
+          fields.push(fieldCard("Active Complaint ID", `#${batch.activeComplaintId}`, true));
+        }
+
+        els.batchGrid.innerHTML = fields.join("");
+
+        // Load Evidence Records
+        const count = Number(countBig);
+        els.evCount.textContent = String(count);
+
+        if (count === 0) {
+          els.evidenceList.innerHTML = `<div class="muted">No lab reports or auditor findings recorded yet.</div>`;
+        } else {
+          const indices = Array.from({ length: count }, (_, i) => i);
+          const records = await Promise.all(indices.map(i => contract.getEvidence(batchId, i)));
+          els.evidenceList.innerHTML = records.map((rec, i) => {
+            const kindLabel = EVIDENCE_KINDS[Number(rec.kind)] || `Kind ${rec.kind}`;
+            const sampleRow = rec.sampleId !== ZERO_BYTES32
+              ? `<div><strong>Sample ID:</strong> <code>${rec.sampleId}</code></div>`
+              : "";
+            return `
+              <div class="evidence-item">
+                <div style="margin-bottom:6px;">
+                  <span class="tag">#${i + 1} ${kindLabel}</span>
+                  <span class="muted">${formatTime(rec.submittedAt)}</span>
+                </div>
+                <div><strong>Issuer:</strong> ${addrLink(rec.issuer)}</div>
+                <div><strong>Digest:</strong> <code>${rec.digest}</code></div>
+                ${sampleRow}
+                <div><strong>URI:</strong> <code>${rec.uri}</code></div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        renderQR(batchId);
+        hideMessage();
+        els.results.classList.remove("hidden");
+      } catch (err) {
+        showMessage(`Verification failed: ${err.message}`, true);
+      }
+    }
+
+    els.verifyBtn.addEventListener("click", () => verifyBatch(els.input.value));
+    els.input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") verifyBatch(els.input.value);
+    });
+    els.demoBtn.addEventListener("click", () => {
+      els.input.value = DEMO_BATCH_ID;
+      verifyBatch(DEMO_BATCH_ID);
+    });
+    els.copyLinkBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.qrUrlText.textContent);
+        els.copyLinkBtn.textContent = "Copied!";
+        setTimeout(() => { els.copyLinkBtn.textContent = "Copy Link"; }, 1600);
+      } catch (_) {}
+    });
+    els.downloadQrBtn.addEventListener("click", () => {
+      const canvas = els.qrcode.querySelector("canvas");
+      const img = els.qrcode.querySelector("img");
+      const dataUrl = canvas ? canvas.toDataURL("image/png") : img?.src;
+      if (!dataUrl) return;
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `agritrace-batch-${els.input.value.slice(0, 10)}.png`;
+      a.click();
+    });
+
+    // Auto-verify if opened via QR code (?batchId=0x...)
+    const params = new URLSearchParams(window.location.search);
+    const urlBatchId = params.get("batchId");
+    if (urlBatchId) {
+      els.input.value = urlBatchId;
+      verifyBatch(urlBatchId);
+    }
+  </script>
+</body>
+</html>
