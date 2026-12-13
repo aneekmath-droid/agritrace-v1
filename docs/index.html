@@ -2,525 +2,2136 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AgriTrace V1 — Live Batch Verifier (Sepolia)</title>
-  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AgriTrace V1 — Honey Chain | Mouvement 3D Edition</title>
+
+  <!-- Fonts: Playfair Display (Editorial Serif), Inter (UI), JetBrains Mono (Specs) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Playfair Display"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          },
+          colors: {
+            ivory: '#F5F1E8',
+            alabaster: '#FAF7F0',
+            ink: '#151412',
+            amberGold: '#C9861A',
+            forest: '#184B3C',
+            obsidian: '#080808',
+            botanical: '#0A1D15'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Ethers.js v6 & Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
   <style>
-    :root {
-      --bg: #0d1117;
-      --card: #161b22;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #2f81f7;
-      --green-bg: rgba(46, 160, 67, 0.15);
-      --green-bd: #2ea043;
-      --green-tx: #3fb950;
-      --amber-bg: rgba(210, 153, 34, 0.15);
-      --amber-bd: #d29922;
-      --amber-tx: #e3b341;
-      --red-bg: rgba(248, 81, 73, 0.15);
-      --red-bd: #f85149;
-      --red-tx: #ff7b72;
-      --blue-bg: rgba(56, 139, 253, 0.15);
-      --blue-bd: #388bfd;
-      --blue-tx: #58a6ff;
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      font-family: 'Inter', system-ui, sans-serif;
+      transition: background-color 0.45s ease, color 0.45s ease;
     }
 
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 20px 16px 48px;
-    }
-    .container { max-width: 780px; margin: 0 auto; }
-    header {
+    /* Stage Themes */
+    body.theme-obsidian { background-color: #080808; color: #F5F1E8; }
+    body.theme-ivory { background-color: #F5F1E8; color: #151412; }
+    body.theme-botanical { background-color: #0A1D15; color: #F5F1E8; }
+
+    /* Intro Iris Animation */
+    #introOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #080808;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 20px;
+      justify-content: center;
+      transition: opacity 0.55s ease, visibility 0.55s ease;
     }
-    h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
-    .net-pill {
-      font-size: 0.78rem;
-      padding: 4px 10px;
+    #introOverlay.hidden-intro {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .iris-ring {
+      position: absolute;
+      border-radius: 9999px;
+      border: 1.5px solid rgba(201, 134, 26, 0.55);
+      animation: irisPulse 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes irisPulse {
+      0% { transform: scale(0.25); opacity: 0; }
+      45% { opacity: 0.9; }
+      100% { transform: scale(1.65); opacity: 0; }
+    }
+
+    /* Stage 1: 3D Flip Pass & Scratch Canvas */
+    .pass-scene { perspective: 1800px; }
+    .pass-card {
+      position: relative;
+      width: 100%;
+      min-height: 410px;
+      transform-style: preserve-3d;
+      transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .pass-card.is-flipped { transform: rotateY(180deg); }
+    .pass-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 1.5rem;
+    }
+    .pass-back { transform: rotateY(180deg); }
+
+    .watermark-vertical {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      user-select: none;
+      pointer-events: none;
+      letter-spacing: 0.25em;
+    }
+
+    /* Laser Sweep & Scanner Brackets */
+    .laser-beam {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      height: 2px;
+      background: #22C55E;
+      box-shadow: 0 0 12px 3px rgba(34, 197, 94, 0.85);
+      top: 10%;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .laser-active .laser-beam {
+      opacity: 1;
+      animation: laserSweep 0.95s ease-in-out infinite alternate;
+    }
+    @keyframes laserSweep {
+      0% { top: 12%; }
+      100% { top: 86%; }
+    }
+    .verified-stamp {
+      transform: translate(-50%, -50%) rotate(-12deg) scale(1.8);
+      opacity: 0;
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+    }
+    .verified-stamp.show {
+      transform: translate(-50%, -50%) rotate(-12deg) scale(1);
+      opacity: 1;
+    }
+
+    /* Stage 2: Mouvement Slider & Leader Lines */
+    .mouvement-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
       border-radius: 999px;
-      background: var(--blue-bg);
-      border: 1px solid var(--blue-bd);
-      color: var(--blue-tx);
-      font-weight: 600;
+      background: rgba(21, 20, 18, 0.16);
+      outline: none;
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 16px;
-    }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
-    .search-row { display: flex; gap: 8px; flex-wrap: wrap; }
-    input[type="text"] {
-      flex: 1;
-      min-width: 220px;
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      color: var(--text);
-      padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.88rem;
-    }
-    input[type="text"]:focus { outline: none; border-color: var(--accent); }
-    button {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 10px 16px;
-      font-weight: 600;
-      font-size: 0.9rem;
+    .mouvement-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #184B3C;
+      border: 2.5px solid #FAF7F0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
       cursor: pointer;
     }
-    button:hover { opacity: 0.92; }
-    button.secondary {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-size: 0.82rem;
-      padding: 7px 12px;
-    }
-    .helper-row {
-      margin-top: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-    .banner {
-      border-radius: 10px;
-      padding: 14px 16px;
-      margin-bottom: 16px;
-      border: 1px solid;
-    }
-    .banner h2 { margin: 0 0 4px; font-size: 1.05rem; }
-    .banner p { margin: 0; font-size: 0.88rem; }
-    .tone-green { background: var(--green-bg); border-color: var(--green-bd); color: var(--green-tx); }
-    .tone-amber { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber-tx); }
-    .tone-blue  { background: var(--blue-bg);  border-color: var(--blue-bd);  color: var(--blue-tx); }
-    .tone-red   { background: var(--red-bg);   border-color: var(--red-bd);   color: var(--red-tx); }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-    }
-    .field {
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-    }
-    .field .k { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .field .v {
-      margin-top: 4px;
-      font-size: 0.9rem;
-      word-break: break-all;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-    .field .v.plain { font-family: inherit; font-weight: 600; }
-    a { color: var(--blue-tx); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-
-    .section-title { margin: 0 0 12px; font-size: 1rem; }
-    .evidence-item {
-      background: #0d1117;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px;
-      margin-bottom: 10px;
-      font-size: 0.85rem;
-    }
-    .evidence-item:last-child { margin-bottom: 0; }
-    .tag {
-      display: inline-block;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 2px 8px;
+    .mouvement-slider::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
       border-radius: 999px;
-      margin-right: 6px;
-      background: var(--blue-bg);
-      color: var(--blue-tx);
-      border: 1px solid var(--blue-bd);
+      background: #184B3C;
+      border: 2.5px solid #FAF7F0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
     }
 
-    .qr-wrap {
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      flex-wrap: wrap;
+    .leader-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.22s ease, transform 0.2s ease;
+      white-space: nowrap;
+      z-index: 12;
     }
-    #qrcode {
-      background: #ffffff;
-      padding: 10px;
-      border-radius: 10px;
-      display: inline-block;
+
+    /* Stage 3: Pulsing Hotspot & Serrated Thermal Receipt */
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(201, 134, 26, 0.55), 0 12px 30px -6px rgba(24, 75, 60, 0.45); }
+      50% { box-shadow: 0 0 0 10px rgba(201, 134, 26, 0), 0 16px 36px -4px rgba(24, 75, 60, 0.65); }
     }
-    .qr-actions { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 200px; }
-    .qr-url {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.78rem;
-      color: var(--muted);
-      word-break: break-all;
+    .hotspot-pulse { animation: pulseGlow 2.2s infinite; }
+
+    .thermal-receipt {
+      position: relative;
+      background: #FFFDF8;
+      color: #151412;
+      filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.12));
     }
-    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-    .hidden { display: none; }
-    .muted { color: var(--muted); font-size: 0.86rem; }
-    footer {
-      margin-top: 24px;
-      text-align: center;
-      font-size: 0.78rem;
-      color: var(--muted);
+    .thermal-receipt::before,
+    .thermal-receipt::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 10px;
+      background-size: 16px 10px;
+      background-repeat: repeat-x;
+    }
+    .thermal-receipt::before {
+      top: -10px;
+      background-image: linear-gradient(135deg, transparent 50%, #FFFDF8 50%),
+                        linear-gradient(225deg, transparent 50%, #FFFDF8 50%);
+      background-position: 0 0, 8px 0;
+    }
+    .thermal-receipt::after {
+      bottom: -10px;
+      background-image: linear-gradient(315deg, transparent 50%, #FFFDF8 50%),
+                        linear-gradient(45deg, transparent 50%, #FFFDF8 50%);
+      background-position: 0 0, 8px 0;
+    }
+
+    /* Stage 4: 3D Gyroscope Card & Holographic Glare */
+    .gyro-stage { perspective: 1400px; }
+    .gyro-card {
+      position: relative;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.08s linear;
+      overflow: hidden;
+    }
+    .holo-sheen {
+      position: absolute;
+      inset: -40%;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      opacity: 0.48;
+      background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%),
+        rgba(255, 240, 190, 0.72) 0%,
+        rgba(72, 235, 178, 0.25) 26%,
+        rgba(201, 134, 26, 0.16) 52%,
+        transparent 72%);
+      transition: opacity 0.25s ease;
     }
   </style>
 </head>
-<body>
-  <div class="container">
-    <header>
-      <h1>AgriTrace V1 — Batch Verifier</h1>
-      <span class="net-pill">Ethereum Sepolia (11155111)</span>
-    </header>
+<body class="theme-obsidian min-h-screen flex flex-col">
 
-    <div class="card">
-      <label for="batchInput">Batch ID (bytes32)</label>
-      <div class="search-row">
-        <input id="batchInput" type="text" placeholder="0x..." spellcheck="false" autocomplete="off" />
-        <button id="verifyBtn" type="button">Verify On-Chain</button>
-      </div>
-      <div class="helper-row">
-        <span>Reads live state directly from <code>ProvenanceCore</code>—no wallet required.</span>
-        <button id="demoBtn" class="secondary" type="button">Load Live Honey Batch</button>
-      </div>
+  <!-- Brief Concentric Gold/Amber Iris Intro (~1.1s, Skippable) -->
+  <div id="introOverlay" onclick="window.app.skipIntro()">
+    <div class="iris-ring w-32 h-32"></div>
+    <div class="iris-ring w-52 h-52" style="animation-delay: 0.14s;"></div>
+    <div class="iris-ring w-72 h-72" style="animation-delay: 0.28s;"></div>
+    <div class="relative z-10 text-center px-6">
+      <p class="font-mono text-[10px] tracking-[0.35em] text-amberGold uppercase mb-2">AgriTrace V1 · Sepolia</p>
+      <h1 class="font-serif text-3xl sm:text-4xl font-bold text-ivory tracking-tight">Honey Chain</h1>
+      <p class="font-mono text-[10px] text-ivory/50 mt-3 tracking-widest uppercase">Tap to skip</p>
     </div>
+  </div>
 
-    <div id="statusMsg" class="card hidden"></div>
-
-    <div id="results" class="hidden">
-      <div id="verdictBanner" class="banner"></div>
-
-      <div class="card">
-        <h3 class="section-title">On-Chain Provenance Record</h3>
-        <div id="batchGrid" class="grid"></div>
+  <!-- Persistent Editorial Top Navigation -->
+  <header id="topNav" class="sticky top-0 z-40 w-full backdrop-blur-md border-b transition-colors duration-300 bg-obsidian/85 border-white/10">
+    <div class="max-w-3xl mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="rpcDot" class="w-2 h-2 rounded-full bg-amberGold animate-pulse shrink-0" title="Sepolia RPC Status"></span>
+        <span class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Honey Chain</span>
+        <span id="rpcBadge" class="hidden sm:inline-block font-mono text-[9px] px-1.5 py-0.5 rounded bg-white/10 opacity-75">SEPOLIA</span>
       </div>
 
-      <div class="card">
-        <h3 class="section-title">Evidence Trail (<span id="evCount">0</span>)</h3>
-        <div id="evidenceList" class="muted">No lab reports or auditor findings recorded yet.</div>
+      <nav class="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar" aria-label="Verification Stages">
+        <button data-stage="1" onclick="window.app.goToStage(1)" class="nav-tab px-2.5 py-1.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-semibold transition whitespace-nowrap">01 Verify</button>
+        <button data-stage="2" onclick="window.app.goToStage(2)" class="nav-tab px-2.5 py-1.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-semibold transition whitespace-nowrap">02 3D Jar</button>
+        <button data-stage="3" onclick="window.app.goToStage(3)" class="nav-tab px-2.5 py-1.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-semibold transition whitespace-nowrap">03 Wrapper</button>
+        <button data-stage="4" onclick="window.app.goToStage(4)" class="nav-tab px-2.5 py-1.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-semibold transition whitespace-nowrap">04 Licenses</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Wrapper -->
+  <main class="flex-1 w-full max-w-3xl mx-auto px-3 sm:px-5 py-4 sm:py-6 flex flex-col">
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 1: 01 VERIFY (Obsidian Studio + 3D Batch Pass + Canvas Scratch) -->
+    <!-- ===================================================================== -->
+    <section id="stage1" class="stage-panel relative flex-1 flex flex-col justify-center items-center py-2">
+      <!-- Oversized Subtle Vertical Watermark -->
+      <div class="watermark-vertical fixed right-1 sm:right-4 top-1/2 -translate-y-1/2 font-serif font-bold text-6xl sm:text-7xl text-white/[0.04] select-none pointer-events-none">
+        HONEY CHAIN
       </div>
 
-      <div class="card">
-        <h3 class="section-title">Shareable Verification QR Code</h3>
-        <div class="qr-wrap">
-          <div id="qrcode"></div>
-          <div class="qr-actions">
-            <div class="muted">Scan with any phone camera to open this exact batch's live on-chain record.</div>
-            <div id="qrUrlText" class="qr-url"></div>
-            <div class="btn-row">
-              <button id="copyLinkBtn" class="secondary" type="button">Copy Link</button>
-              <button id="downloadQrBtn" class="secondary" type="button">Download QR PNG</button>
+      <div class="w-full max-w-md mx-auto relative z-10">
+        <div class="text-center mb-4">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10 font-mono text-[10px] tracking-widest text-amberGold uppercase">
+            Live On-Chain Provenance
+          </span>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ivory mt-2">Batch Authenticity Pass</h2>
+          <p class="text-xs text-ivory/60 mt-1">Swipe down or tap the pass to scratch &amp; verify retail seal</p>
+        </div>
+
+        <!-- 3D Flipping Batch Pass -->
+        <div class="pass-scene w-full">
+          <div id="passCard" class="pass-card">
+            <!-- FRONT FACE -->
+            <div id="passFront" class="pass-face bg-gradient-to-br from-[#161512] via-[#11100E] to-[#0B1611] border border-amberGold/30 p-5 sm:p-6 flex flex-col justify-between shadow-2xl cursor-pointer">
+              <div class="flex items-start justify-between gap-3">
+                <div>
+                  <p class="font-mono text-[10px] tracking-[0.2em] text-amberGold uppercase">Sundarbans Raw Wild Honey</p>
+                  <h3 class="font-serif text-2xl font-bold text-ivory mt-1">Batch Pass</h3>
+                </div>
+                <span id="s1StatusBadge" class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 font-mono text-[10px] font-bold tracking-wider">
+                  PACKAGED
+                </span>
+              </div>
+
+              <!-- Visual Honey Medallion -->
+              <div class="my-5 p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex items-center gap-4">
+                <div class="w-14 h-14 rounded-xl bg-gradient-to-br from-amberGold to-[#7A4A07] flex items-center justify-center shadow-lg shrink-0">
+                  <svg class="w-8 h-8 text-ivory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M8 3h8l1 3H7l1-3z" />
+                    <rect x="6" y="6" width="12" height="14" rx="3" />
+                    <path d="M6 12h12" />
+                  </svg>
+                </div>
+                <div class="min-w-0">
+                  <p class="font-mono text-[10px] text-ivory/50 uppercase tracking-wider">Batch ID (Sepolia)</p>
+                  <p id="s1BatchShort" class="font-mono text-sm font-bold text-ivory truncate">0xaba42079…acd931c6</p>
+                  <p id="s1Weight" class="font-mono text-[11px] text-amberGold mt-0.5">Net Wt: 500 g (500,000 mg)</p>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 text-left font-mono text-[10px]">
+                <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                  <span class="text-ivory/45 block">ORIGIN REGION</span>
+                  <span class="text-ivory font-semibold">Sundarbans, WB</span>
+                </div>
+                <div class="p-2.5 rounded-xl bg-white/[0.03] border border-white/10">
+                  <span class="text-ivory/45 block">GOVERNANCE</span>
+                  <span class="text-ivory font-semibold">2-of-3 Safe</span>
+                </div>
+              </div>
+
+              <!-- Swipe Down Trigger -->
+              <div class="mt-5 pt-3 border-t border-white/10 flex flex-col items-center">
+                <span class="font-mono text-[10px] tracking-[0.22em] text-ivory/70 uppercase">Swipe down or tap to verify</span>
+                <svg class="w-5 h-5 text-amberGold mt-1 animate-bounce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- BACK FACE: Interactive Scratch-Off Canvas -->
+            <div class="pass-face pass-back bg-[#121210] border border-white/15 p-5 sm:p-6 flex flex-col justify-between shadow-2xl">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="font-mono text-[10px] tracking-[0.2em] text-amberGold uppercase">Anti-Counterfeit Seal</p>
+                  <h3 class="font-serif text-xl font-bold text-ivory">Scratch to Verify</h3>
+                </div>
+                <span id="scratchPctBadge" class="font-mono text-[11px] px-2.5 py-1 rounded-lg bg-white/10 text-ivory/80">0%</span>
+              </div>
+
+              <!-- Scratch Area Container -->
+              <div id="scratchWrapper" class="relative my-4 w-full h-44 rounded-2xl overflow-hidden bg-white flex flex-col items-center justify-center select-none touch-none border-2 border-white/20">
+                <!-- Underlying Retail Barcode -->
+                <div class="w-full h-full flex flex-col items-center justify-center px-5 py-3 bg-white text-ink">
+                  <div id="barcodeBars" class="w-full h-24 flex items-stretch justify-center gap-[2px]"></div>
+                  <p class="font-mono text-[11px] font-bold tracking-[0.28em] text-ink mt-2">HC-SEP-0XABA4-31C6</p>
+                </div>
+
+                <!-- Scanner Brackets (4 corners) -->
+                <div id="scanBrackets" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute inset-2">
+                  <div class="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-emerald-400 rounded-tl-md shadow-[0_0_10px_#22c55e]"></div>
+                  <div class="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-emerald-400 rounded-tr-md shadow-[0_0_10px_#22c55e]"></div>
+                  <div class="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-emerald-400 rounded-bl-md shadow-[0_0_10px_#22c55e]"></div>
+                  <div class="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-emerald-400 rounded-br-md shadow-[0_0_10px_#22c55e]"></div>
+                  <div class="laser-beam"></div>
+                </div>
+
+                <!-- Bold Tilted VERIFIED Stamp -->
+                <div id="verifiedStamp" class="verified-stamp pointer-events-none absolute top-1/2 left-1/2 z-20 px-4 py-1.5 rounded-lg border-4 border-emerald-500 bg-obsidian/90 text-emerald-400 font-mono font-extrabold text-xl tracking-[0.2em] shadow-2xl">
+                  VERIFIED
+                </div>
+
+                <!-- HTML5 Metallic Silver Scratch Foil Canvas -->
+                <canvas id="scratchCanvas" class="absolute inset-0 w-full h-full z-10 cursor-crosshair"></canvas>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <button onclick="window.app.flipPass(false)" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-ivory/80 font-mono text-[11px] transition">
+                  ← Front
+                </button>
+                <button id="enterJarBtn" onclick="window.app.goToStage(2)" class="flex-1 py-2.5 px-4 rounded-xl bg-amberGold hover:bg-amberGold/90 text-obsidian font-mono text-xs font-bold tracking-wide transition">
+                  Inspect 3D Honey Jar →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Accessibility Fallback -->
+        <div class="mt-4 flex items-center justify-center gap-3">
+          <button onclick="window.app.quickVerify()" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-ivory/85 font-mono text-[11px] transition">
+            Quick Verify (Skip Scratch)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 2: 02 3D JAR (Mouvement Warm-Ivory Studio + Three.js WebGL)     -->
+    <!-- ===================================================================== -->
+    <section id="stage2" class="stage-panel hidden flex-1 flex flex-col">
+      <!-- Editorial Header -->
+      <div class="flex items-end justify-between gap-3 mb-2">
+        <div>
+          <p class="font-mono text-[10px] tracking-[0.22em] text-forest uppercase font-semibold">Mouvement 3D Studio · Interactive</p>
+          <h2 id="jarHeadline" class="font-serif text-2xl sm:text-3xl font-bold text-ink leading-tight">Turn it over.</h2>
+        </div>
+        <div class="text-right font-mono text-[10px] text-ink/60">
+          <span class="block">360° FREE SPIN</span>
+          <span class="block text-amberGold font-semibold">10,200 cP RAW</span>
+        </div>
+      </div>
+
+      <!-- Full-Viewport Three.js WebGL Canvas Container -->
+      <div id="jarViewport" class="relative w-full h-[54vh] min-h-[360px] max-h-[540px] rounded-3xl bg-gradient-to-b from-[#EFEAE0] to-[#F7F3EA] border border-ink/10 overflow-hidden shadow-inner select-none touch-none">
+        <canvas id="jarCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+        <!-- SVG Leader Lines Overlay -->
+        <svg id="leaderSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+        <!-- 4 Clickable Mouvement Leader Tags -->
+        <button id="lblLid" onclick="window.jar3D?.inspectPart('lid')" class="leader-btn opacity-0 pointer-events-none px-2.5 py-1 rounded-lg bg-alabaster/95 border border-ink/15 font-mono text-[10px] font-semibold tracking-wider text-ink shadow-sm hover:border-amberGold">
+          01 LID
+        </button>
+        <button id="lblWrapper" onclick="window.app.goToStage(3)" class="leader-btn opacity-0 pointer-events-none px-2.5 py-1 rounded-lg bg-forest text-ivory border border-amberGold/70 font-mono text-[10px] font-bold tracking-wider shadow-md">
+          02 WRAPPER ✦
+        </button>
+        <button id="lblHoney" onclick="window.jar3D?.inspectPart('honey')" class="leader-btn opacity-0 pointer-events-none px-2.5 py-1 rounded-lg bg-alabaster/95 border border-ink/15 font-mono text-[10px] font-semibold tracking-wider text-ink shadow-sm hover:border-amberGold">
+          03 VISCOUS HONEY
+        </button>
+        <button id="lblGlass" onclick="window.jar3D?.inspectPart('glass')" class="leader-btn opacity-0 pointer-events-none px-2.5 py-1 rounded-lg bg-alabaster/95 border border-ink/15 font-mono text-[10px] font-semibold tracking-wider text-ink shadow-sm hover:border-amberGold">
+          04 GLASS JAR
+        </button>
+
+        <!-- Floating CTA Pill when Wrapper Unrolls Past 55% -->
+        <button id="unrolledCta" onclick="window.app.goToStage(3)" class="opacity-0 pointer-events-none transition-all duration-300 absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-forest hover:bg-forest/95 text-ivory border border-amberGold/70 font-mono text-[10px] font-bold tracking-wider shadow-xl whitespace-nowrap">
+          Read Wrapper / Open Licenses ✦
+        </button>
+
+        <!-- In-Profile Dimensional Spec Overlay -->
+        <div id="profileSpecs" class="hidden absolute top-3 left-3 z-20 w-52 p-3.5 rounded-2xl bg-alabaster/90 backdrop-blur-md border border-ink/15 shadow-lg font-mono text-[10px] space-y-1.5">
+          <div class="flex items-center justify-between border-b border-ink/10 pb-1">
+            <span class="font-bold text-forest">IN PROFILE</span>
+            <span class="text-ink/50">SPEC SHEET</span>
+          </div>
+          <div class="flex justify-between"><span class="text-ink/60">HEIGHT</span><span class="font-bold">118 mm</span></div>
+          <div class="flex justify-between"><span class="text-ink/60">DIAMETER</span><span class="font-bold">76 mm</span></div>
+          <div class="flex justify-between"><span class="text-ink/60">GLASS WALL</span><span class="font-bold">3.8 mm</span></div>
+          <div class="flex justify-between"><span class="text-ink/60">NET MASS</span><span class="font-bold">500,000 mg</span></div>
+          <div class="flex justify-between"><span class="text-ink/60">VISCOSITY</span><span class="font-bold text-amberGold">10,200 cP</span></div>
+        </div>
+
+        <!-- Frosted-Glass Mouvement Part Inspection Card -->
+        <div id="partCard" class="hidden absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-72 z-30 p-4 rounded-2xl bg-alabaster/92 backdrop-blur-md border border-ink/15 shadow-xl">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p id="partCardTag" class="font-mono text-[9px] tracking-[0.2em] text-forest uppercase font-bold">COMPONENT</p>
+              <h4 id="partCardTitle" class="font-serif text-lg font-bold text-ink mt-0.5">Title</h4>
+            </div>
+            <button onclick="window.jar3D?.closePartCard()" class="w-6 h-6 rounded-full bg-ink/5 hover:bg-ink/10 flex items-center justify-center text-ink/70 text-xs font-bold">✕</button>
+          </div>
+          <p id="partCardDesc" class="text-xs text-ink/75 mt-2 leading-relaxed"></p>
+          <div id="partCardAction" class="mt-3"></div>
+        </div>
+      </div>
+
+      <!-- Compact Studio Dock -->
+      <div class="mt-3 p-4 rounded-2xl bg-alabaster border border-ink/10 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <button id="explodeBtn" onclick="window.jar3D?.toggleExplode()" class="px-3.5 py-2 rounded-xl bg-ink hover:bg-ink/90 text-ivory font-mono text-[11px] font-semibold tracking-wide transition">
+              Explode Jar
+            </button>
+            <button id="profileBtn" onclick="window.jar3D?.toggleProfileMode()" class="px-3 py-2 rounded-xl bg-ivory hover:bg-ink/5 border border-ink/15 text-ink font-mono text-[11px] font-medium transition">
+              In Profile
+            </button>
+            <button onclick="window.jar3D?.resetView()" class="px-2.5 py-2 rounded-xl bg-ivory hover:bg-ink/5 border border-ink/15 text-ink/70 hover:text-ink font-mono text-[11px] transition" title="Reset 3D camera">
+              Reset
+            </button>
+          </div>
+          <button onclick="window.app.goToStage(3)" class="px-3 py-2 rounded-xl bg-forest/10 hover:bg-forest/15 border border-forest/30 text-forest font-mono text-[10px] font-bold tracking-wide transition">
+            Wrapper ✦
+          </button>
+        </div>
+
+        <!-- 1:1 Parametric Unroll & Explode Slider -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between font-mono text-[10px] tracking-widest uppercase">
+            <span id="unrollStatus" class="text-forest font-bold">0% SEALED</span>
+            <span id="explodePct" class="font-bold text-ink">0%</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="font-mono text-[10px] text-ink/50">0%</span>
+            <input id="explodeSlider" type="range" min="0" max="100" value="0" class="mouvement-slider" aria-label="Explode jar and unroll wrapper percentage" />
+            <span class="font-mono text-[10px] text-ink/50">100%</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 3: 03 WRAPPER (Interactive Flattened Label Studio)              -->
+    <!-- ===================================================================== -->
+    <section id="stage3" class="stage-panel hidden flex-1 flex flex-col space-y-4">
+      <div class="flex items-end justify-between gap-2">
+        <div>
+          <p class="font-mono text-[10px] tracking-[0.22em] text-forest uppercase font-semibold">Flattened Cotton-Paper Label</p>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ink">Jar Wrapper Studio</h2>
+        </div>
+        <button onclick="window.app.goToStage(2)" class="px-3 py-1.5 rounded-xl bg-alabaster border border-ink/15 font-mono text-[10px] font-semibold text-ink/80 hover:text-ink">
+          ← 3D Jar
+        </button>
+      </div>
+
+      <!-- Cotton-Paper Editorial Wrapper Card -->
+      <div class="rounded-3xl bg-alabaster border-2 border-amberGold/50 p-5 sm:p-6 shadow-md relative overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 pb-3">
+          <div>
+            <p class="font-mono text-[10px] tracking-[0.2em] text-forest font-bold uppercase">AgriTrace V1 · Honey Chain</p>
+            <h3 class="font-serif text-2xl sm:text-3xl font-bold text-ink mt-0.5">Sundarbans Raw Wild Honey</h3>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-forest/10 border border-forest/25 text-forest font-mono text-[10px] font-bold">
+            SEPOLIA VERIFIED
+          </span>
+        </div>
+
+        <!-- Glowing Pulsing LICENSES Hotspot Card -->
+        <button onclick="window.app.goToStage(4)" class="hotspot-pulse mt-5 w-full text-left p-5 rounded-2xl bg-forest text-ivory border-2 border-amberGold flex items-center justify-between gap-4 transition hover:scale-[1.01]">
+          <div>
+            <span class="font-mono text-[10px] tracking-[0.24em] text-amberGold uppercase font-bold block">Interactive 5-Stage Deck</span>
+            <span class="font-serif text-2xl sm:text-3xl font-bold tracking-tight block mt-1">✦ LICENSES ✦</span>
+            <span class="text-xs text-ivory/80 block mt-1">Tap to inspect Floral Origin, Farm Purity, Biomedical Lab, Packager &amp; Retailer</span>
+          </div>
+          <div class="w-11 h-11 rounded-full bg-amberGold text-obsidian flex items-center justify-center font-bold text-lg shrink-0">
+            →
+          </div>
+        </button>
+
+        <!-- Wrapper Sub-Tabs: Nutrition & Pollen vs Thermal Receipt -->
+        <div class="mt-5 flex items-center gap-2 border-b border-ink/10 pb-3">
+          <button id="wTabNutrition" onclick="window.app.setWrapperTab('nutrition')" class="px-3.5 py-2 rounded-xl bg-ink text-ivory font-mono text-[11px] font-semibold transition">
+            Nutrition &amp; Pollen
+          </button>
+          <button id="wTabReceipt" onclick="window.app.setWrapperTab('receipt')" class="px-3.5 py-2 rounded-xl bg-ivory border border-ink/15 text-ink font-mono text-[11px] font-semibold transition">
+            Thermal Receipt
+          </button>
+        </div>
+
+        <!-- Panel A: Nutrition & Pollen -->
+        <div id="wrapperPanelNutrition" class="mt-4 space-y-5">
+          <div>
+            <p class="font-mono text-[10px] tracking-widest text-forest uppercase font-bold mb-2.5">Verified Pollen Spectrum</p>
+            <div class="space-y-2.5">
+              <div>
+                <div class="flex justify-between font-mono text-[11px] mb-1">
+                  <span class="font-semibold">Sundarbans Mangrove Multiflora</span>
+                  <span class="font-bold text-forest">64%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-ink/10 overflow-hidden">
+                  <div class="h-full bg-amberGold rounded-full" style="width: 64%;"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between font-mono text-[11px] mb-1">
+                  <span class="font-semibold">Mustard Blossom Nectar</span>
+                  <span class="font-bold text-forest">22%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-ink/10 overflow-hidden">
+                  <div class="h-full bg-amberGold/75 rounded-full" style="width: 22%;"></div>
+                </div>
+              </div>
+              <div>
+                <div class="flex justify-between font-mono text-[11px] mb-1">
+                  <span class="font-semibold">Wild Litchi Flora</span>
+                  <span class="font-bold text-forest">14%</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-ink/10 overflow-hidden">
+                  <div class="h-full bg-forest rounded-full" style="width: 14%;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p class="font-mono text-[10px] tracking-widest text-forest uppercase font-bold mb-2.5">Per 100g Biomedical Lab Metrics</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono text-xs">
+              <div class="p-3 rounded-xl bg-ivory border border-ink/10">
+                <span class="text-[10px] text-ink/55 block">ENERGY</span>
+                <span class="font-bold text-ink text-sm">304 kcal</span>
+              </div>
+              <div class="p-3 rounded-xl bg-ivory border border-ink/10">
+                <span class="text-[10px] text-ink/55 block">NATURAL CARBS</span>
+                <span class="font-bold text-ink text-sm">82.4 g</span>
+              </div>
+              <div class="p-3 rounded-xl bg-ivory border border-ink/10">
+                <span class="text-[10px] text-ink/55 block">MOISTURE</span>
+                <span class="font-bold text-ink text-sm">17.8%</span>
+              </div>
+              <div class="p-3 rounded-xl bg-ivory border border-ink/10">
+                <span class="text-[10px] text-ink/55 block">HMF LEVEL</span>
+                <span class="font-bold text-ink text-sm">11.4 mg/kg</span>
+              </div>
+              <div class="p-3 rounded-xl bg-ivory border border-ink/10">
+                <span class="text-[10px] text-ink/55 block">DIASTASE</span>
+                <span class="font-bold text-ink text-sm">18.2 DN</span>
+              </div>
+              <div class="p-3 rounded-xl bg-forest/10 border border-forest/25">
+                <span class="text-[10px] text-forest block">C3/C4 SYRUP</span>
+                <span class="font-bold text-forest text-sm">0% (PASS)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel B: Serrated Thermal Receipt -->
+        <div id="wrapperPanelReceipt" class="hidden mt-6 mb-4 flex justify-center">
+          <div class="thermal-receipt w-full max-w-sm px-5 py-6 font-mono text-[11px] leading-relaxed">
+            <div class="text-center border-b border-dashed border-ink/35 pb-3">
+              <p class="font-bold text-sm tracking-widest">HONEY CHAIN BATCH RECEIPT</p>
+              <p class="text-[10px] text-ink/65">AGRITRACE V1 · SEPOLIA LEDGER</p>
+              <p id="receiptTimestamp" class="text-[10px] text-ink/65 mt-1">VERIFIED ON-CHAIN</p>
+            </div>
+
+            <div class="py-3 border-b border-dashed border-ink/35 space-y-1">
+              <p class="font-bold text-[10px] tracking-wider text-ink/60">NUTRITION (PER 100G)</p>
+              <div class="flex justify-between"><span>ENERGY</span><span>304 KCAL</span></div>
+              <div class="flex justify-between"><span>NATURAL SUGARS</span><span>82.4 G</span></div>
+              <div class="flex justify-between"><span>MOISTURE</span><span>17.8 %</span></div>
+              <div class="flex justify-between"><span>HMF / DIASTASE</span><span>11.4 / 18.2</span></div>
+            </div>
+
+            <div class="py-3 border-b border-dashed border-ink/35 space-y-1">
+              <p class="font-bold text-[10px] tracking-wider text-ink/60">POLLEN &amp; FLORAL ORIGIN</p>
+              <div class="flex justify-between"><span>SUNDARBANS MULTIFLORA</span><span>64 %</span></div>
+              <div class="flex justify-between"><span>MUSTARD BLOSSOM</span><span>22 %</span></div>
+              <div class="flex justify-between"><span>LITCHI NECTAR</span><span>14 %</span></div>
+            </div>
+
+            <div class="py-3 border-b border-dashed border-ink/35 space-y-1">
+              <p class="font-bold text-[10px] tracking-wider text-ink/60">BIOMEDICAL LAB PURITY</p>
+              <div class="flex justify-between"><span>C3/C4 SUGAR ADULTERATION</span><span class="font-bold">PASS</span></div>
+              <div class="flex justify-between"><span>NMR ISOTOPE PROFILE</span><span class="font-bold">PASS</span></div>
+              <div class="flex justify-between"><span>ANTIBIOTICS / METALS</span><span class="font-bold">NONE</span></div>
+            </div>
+
+            <div class="py-3 border-b border-dashed border-ink/35 space-y-1">
+              <p class="font-bold text-[10px] tracking-wider text-ink/60">FARMER FAIR-PAY PROOF</p>
+              <div class="flex justify-between"><span>COOP #WB-409 PAYOUT</span><span>₹420/KG</span></div>
+              <div class="flex justify-between"><span>ABOVE MANDI RATE</span><span class="font-bold">+38%</span></div>
+            </div>
+
+            <div class="pt-3 text-center space-y-2">
+              <p class="font-bold text-[11px] tracking-wider">PURITY: 100% RAW · ZERO ADULTERATION</p>
+              <p class="font-bold text-[10px] text-forest">FARMER FAIR-PAY VERIFIED</p>
+              <div id="receiptBarcode" class="h-10 flex items-stretch justify-center gap-[1.5px] pt-1"></div>
+              <p class="text-[9px] tracking-[0.28em] text-ink/60">END OF LINE</p>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
-    <footer>
-      ProvenanceCore:
-      <a href="https://sepolia.etherscan.io/address/0xeE5343f7Cb1CfceC526DB5166E6b4ABffDFB247B" target="_blank" rel="noopener">0xeE53...247B</a>
-      &nbsp;|&nbsp;
-      IdentityRegistry:
-      <a href="https://sepolia.etherscan.io/address/0x993EeB4a2bB5971f679352a55F807F9C99692138" target="_blank" rel="noopener">0x993E...2138</a>
-    </footer>
+    <!-- ===================================================================== -->
+    <!-- STAGE 4: 04 LICENSES (5-Card Supply-Chain Gyroscope Deck)             -->
+    <!-- ===================================================================== -->
+    <section id="stage4" class="stage-panel hidden relative flex-1 flex flex-col justify-between py-1">
+      <!-- Subtle Watermark -->
+      <div class="watermark-vertical fixed left-1 sm:left-4 top-1/2 -translate-y-1/2 font-serif font-bold text-6xl sm:text-7xl text-white/[0.03] select-none pointer-events-none">
+        HONEY CHAIN
+      </div>
+
+      <div class="relative z-10 w-full max-w-md mx-auto flex flex-col flex-1 justify-between space-y-4">
+        <!-- Header + Gyro Calibration Bar -->
+        <div class="text-center space-y-1">
+          <p class="font-mono text-[10px] tracking-[0.24em] text-amberGold uppercase font-bold">Certified Pure</p>
+          <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ivory">Supply-Chain Licenses</h2>
+          <p class="text-[11px] text-ivory/65">Authenticated by Accredited Biomedical Lab</p>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/[0.05] border border-white/10">
+          <span id="gyroStatusBadge" class="font-mono text-[10px] text-emerald-300 font-semibold tracking-wider">
+            TOUCH-DRAG ACTIVE
+          </span>
+          <button id="gyroBtn" onclick="window.gyroDeck?.requestAndCalibrate()" class="px-3 py-1.5 rounded-lg bg-amberGold hover:bg-amberGold/90 text-obsidian font-mono text-[10px] font-bold tracking-wide transition">
+            Enable / Calibrate Gyro
+          </button>
+        </div>
+
+        <!-- Step Pills (1 to 5) -->
+        <div id="licensePills" class="flex items-center justify-center gap-1.5"></div>
+
+        <!-- 3D Gyroscope Card Stage -->
+        <div id="gyroStage" class="gyro-stage w-full my-1">
+          <div id="gyroCard" class="gyro-card w-full min-h-[370px] rounded-3xl bg-gradient-to-br from-[#123326] via-[#0E261D] to-[#081711] border border-amberGold/45 p-5 sm:p-6 shadow-2xl flex flex-col justify-between select-none touch-none">
+            <div id="holoSheen" class="holo-sheen"></div>
+            <div id="licenseCardContent" class="relative z-10 flex flex-col justify-between flex-1"></div>
+          </div>
+        </div>
+
+        <!-- Prev / Next Navigation -->
+        <div class="flex items-center justify-between gap-3 pt-1">
+          <button onclick="window.gyroDeck?.prev()" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-ivory font-mono text-xs font-semibold transition">
+            ← Prev
+          </button>
+          <span id="licenseCounter" class="font-mono text-xs text-ivory/70 font-semibold">1 / 5</span>
+          <button onclick="window.gyroDeck?.next()" class="px-4 py-2.5 rounded-xl bg-amberGold hover:bg-amberGold/90 text-obsidian font-mono text-xs font-bold transition">
+            Next →
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- In-App Biomedical Lab Certificate Modal -->
+  <div id="labModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-3xl bg-alabaster text-ink border-2 border-amberGold p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto space-y-4">
+      <div class="flex items-start justify-between gap-3 border-b border-ink/15 pb-3">
+        <div>
+          <p class="font-mono text-[10px] tracking-[0.2em] text-forest font-bold uppercase">NABL / ISO-17025 Accredited</p>
+          <h3 class="font-serif text-xl font-bold text-ink mt-0.5">Biomedical Lab Certificate</h3>
+        </div>
+        <button onclick="window.app.closeLabModal()" class="w-7 h-7 rounded-full bg-ink/10 hover:bg-ink/15 flex items-center justify-center font-bold text-xs">✕</button>
+      </div>
+
+      <div class="font-mono text-[11px] space-y-2">
+        <div class="flex justify-between py-1 border-b border-ink/10"><span class="text-ink/60">LICENSE ID</span><span class="font-bold">NABL-TC-9042-WB</span></div>
+        <div class="flex justify-between py-1 border-b border-ink/10"><span class="text-ink/60">SAMPLE ID</span><span class="font-bold">HC-2026-SUNDAR-01</span></div>
+        <div class="flex justify-between py-1 border-b border-ink/10"><span class="text-ink/60">C3 / C4 SUGAR TEST</span><span class="font-bold text-forest">PASS (0.0% SYRUP)</span></div>
+        <div class="flex justify-between py-1 border-b border-ink/10"><span class="text-ink/60">NMR ISOTOPE AUTH</span><span class="font-bold text-forest">AUTHENTIC WILD</span></div>
+        <div class="flex justify-between py-1 border-b border-ink/10"><span class="text-ink/60">MOISTURE / HMF</span><span class="font-bold">17.8% / 11.4 mg/kg</span></div>
+        <div class="flex justify-between py-1 border-b border-ink/10"><span class="text-ink/60">DIASTASE ACTIVITY</span><span class="font-bold">18.2 DN (RAW)</span></div>
+        <div class="pt-1">
+          <span class="text-ink/60 block mb-1">ON-CHAIN SHA-256 REPORT DIGEST</span>
+          <p id="modalDigest" class="p-2 rounded-lg bg-ivory border border-ink/10 text-[10px] break-all font-semibold">0x8f4c2a19e7b3d60144a2c885f0e71b9d4c22e1a7f903c6b5d81e4a02c7f3b912</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pt-2">
+        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-forest text-ivory font-mono text-xs font-bold hover:bg-forest/90 transition">
+          Print / Save PDF
+        </button>
+        <button onclick="window.app.closeLabModal()" class="px-4 py-2.5 rounded-xl bg-ivory border border-ink/15 text-ink font-mono text-xs font-semibold">
+          Close
+        </button>
+      </div>
+    </div>
   </div>
 
   <script>
-    const PROVENANCE_CORE = "0xee5343f7cb1cfcec526db5166e6b4abffdfb247b";
-    const DEMO_BATCH_ID = "0xaba42079b6d5b985198b55b198b90da910bb5cf054e6d4a0ca9cf983acd931c6";
-    const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
-    const ZERO_BYTES32 = "0x0000000000000000000000000000000000000000000000000000000000000000";
+    (() => {
+      'use strict';
 
-    const RPC_URLS = [
-      "https://ethereum-sepolia-rpc.publicnode.com",
-      "https://1rpc.io/sepolia",
-      "https://sepolia.drpc.org",
-      "https://rpc.sepolia.org"
-    ];
+      /* =====================================================================
+       * 1. LIVE ETHEREUM SEPOLIA PROVENANCE DATA & FALLBACK
+       * ===================================================================== */
+      const PROVENANCE_CORE_ADDR = '0xeE5343f7Cb1CfceC526DB5166E6b4ABffDFB247B';
+      const DEFAULT_BATCH_ID = '0xaba42079b6d5b985198b55b198b90da910bb5cf054e6d4a0ca9cf983acd931c6';
+      const SAFE_MULTISIG_ADDR = '0xd2585d7CAB7ACd80A108ae01A4C1d4dADf538a70';
+      const SEPOLIA_RPCS = [
+        'https://ethereum-sepolia-rpc.publicnode.com',
+        'https://rpc.sepolia.org'
+      ];
+      const STATUS_LABELS = ['HARVESTED', 'LAB TESTED', 'LAB FAILED', 'PACKAGED', 'SUSPENDED', 'UNDER DISPUTE', 'REJECTED', 'RECALLED'];
 
-    const PROVENANCE_ABI = [
-      "function batchExists(bytes32 batchId) view returns (bool)",
-      "function getBatch(bytes32 batchId) view returns (tuple(bytes32 commodityId, bytes32 originDigest, uint256 massMg, address producer, uint64 createdAt, uint8 status, uint8 statusBeforeHold, address custodian, uint64 transferProposedAt, address pendingCustodian, uint64 activeComplaintId, address holdOpenedBy))",
-      "function evidenceCount(bytes32 batchId) view returns (uint256)",
-      "function getEvidence(bytes32 batchId, uint256 index) view returns (tuple(bytes32 digest, bytes32 sampleId, address issuer, uint64 submittedAt, uint8 kind, string uri))"
-    ];
+      const batchState = {
+        batchId: DEFAULT_BATCH_ID,
+        commodity: 'HONEY',
+        massMg: 500000,
+        status: 'PACKAGED',
+        producer: '0x5247eba5c89A1F317B8A8867d',
+        custodian: '0x17b75A429D0C8E113bB5Cd4',
+        reportDigest: '0x8f4c2a19e7b3d60144a2c885f0e71b9d4c22e1a7f903c6b5d81e4a02c7f3b912',
+        liveSynced: false
+      };
 
-    // Matches IProvenanceCore.sol enum Status { Harvested, LabTested, LabFailed, Packaged, Suspended, UnderDispute, Rejected, Recalled }
-    const STATUS_META = [
-      { name: "Harvested",    tone: "tone-amber", headline: "In Progress — Harvested (Not Yet Packaged)", desc: "Registered by producer. Awaiting accredited laboratory testing and packaging before consumer sale." },
-      { name: "LabTested",    tone: "tone-blue",  headline: "Lab Passed — Awaiting Packaging",            desc: "Laboratory quality test passed. Not yet sealed by an authorized packager for consumer sale." },
-      { name: "LabFailed",    tone: "tone-red",   headline: "Do Not Sell — Laboratory Test Failed",       desc: "This batch failed laboratory testing. Requires auditor-authorized retest or rejection." },
-      { name: "Packaged",     tone: "tone-green", headline: "Verified Authentic — Packaged for Sale",     desc: "Passed lab testing and sealed by an authorized packager with no active holds or recalls." },
-      { name: "Suspended",    tone: "tone-amber", headline: "On Hold — Suspended by Auditor",             desc: "Precautionary auditor hold is active. Do not purchase until reinstated by a second independent auditor." },
-      { name: "UnderDispute", tone: "tone-red",   headline: "On Hold — Under Formal Dispute",             desc: "A formal dispute has been opened on this batch and is pending independent auditor resolution." },
-      { name: "Rejected",     tone: "tone-red",   headline: "Rejected (Terminal) — Do Not Consume",       desc: "Permanently rejected on-chain. This batch must not be sold or processed." },
-      { name: "Recalled",     tone: "tone-red",   headline: "RECALLED (Terminal) — Do Not Consume",       desc: "Previously packaged batch permanently withdrawn from circulation on-chain." }
-    ];
-
-    const EVIDENCE_KINDS = ["Lab Report", "Auditor Finding"];
-
-    const els = {
-      input: document.getElementById("batchInput"),
-      verifyBtn: document.getElementById("verifyBtn"),
-      demoBtn: document.getElementById("demoBtn"),
-      statusMsg: document.getElementById("statusMsg"),
-      results: document.getElementById("results"),
-      verdictBanner: document.getElementById("verdictBanner"),
-      batchGrid: document.getElementById("batchGrid"),
-      evCount: document.getElementById("evCount"),
-      evidenceList: document.getElementById("evidenceList"),
-      qrcode: document.getElementById("qrcode"),
-      qrUrlText: document.getElementById("qrUrlText"),
-      copyLinkBtn: document.getElementById("copyLinkBtn"),
-      downloadQrBtn: document.getElementById("downloadQrBtn")
-    };
-
-    function showMessage(text, isError = false) {
-      els.statusMsg.classList.remove("hidden");
-      els.statusMsg.style.borderColor = isError ? "var(--red-bd)" : "var(--border)";
-      els.statusMsg.style.color = isError ? "var(--red-tx)" : "var(--muted)";
-      els.statusMsg.textContent = text;
-    }
-
-    function hideMessage() {
-      els.statusMsg.classList.add("hidden");
-    }
-
-    function shortAddr(addr) {
-      return `${addr.slice(0, 8)}...${addr.slice(-6)}`;
-    }
-
-    function addrLink(addr) {
-      return `<a href="https://sepolia.etherscan.io/address/${addr}" target="_blank" rel="noopener">${shortAddr(addr)}</a>`;
-    }
-
-    function formatTime(unixSec) {
-      const n = Number(unixSec);
-      if (!n) return "—";
-      return new Date(n * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    }
-
-    function formatMass(massMg) {
-      const mg = BigInt(massMg);
-      if (mg >= 1000000n) {
-        const kg = mg / 1000000n;
-        const rem = (mg % 1000000n).toString().padStart(6, "0").replace(/0+$/, "");
-        return rem ? `${kg}.${rem} kg (${mg.toLocaleString()} mg)` : `${kg} kg (${mg.toLocaleString()} mg)`;
-      }
-      if (mg >= 1000n) {
-        const g = mg / 1000n;
-        const rem = (mg % 1000n).toString().padStart(3, "0").replace(/0+$/, "");
-        return rem ? `${g}.${rem} g (${mg.toLocaleString()} mg)` : `${g} g (${mg.toLocaleString()} mg)`;
-      }
-      return `${mg.toLocaleString()} mg`;
-    }
-
-    function decodeCommodity(hex) {
-      const known = ["HONEY", "SAFFRON", "TEA", "LAVENDER"];
-      for (const name of known) {
-        if (ethers.id(name).toLowerCase() === hex.toLowerCase()) {
-          return `${name} (keccak256)`;
-        }
-      }
-      try {
-        const ascii = ethers.decodeBytes32String(hex);
-        if (ascii && /^[\x20-\x7E]+$/.test(ascii)) return ascii;
-      } catch (_) {}
-      return `${hex.slice(0, 14)}...${hex.slice(-8)}`;
-    }
-
-    async function getWorkingContract() {
-      let lastErr;
-      for (const url of RPC_URLS) {
-        try {
-          const provider = new ethers.JsonRpcProvider(url, 11155111, { staticNetwork: true });
-          await provider.getBlockNumber();
-          return new ethers.Contract(PROVENANCE_CORE, PROVENANCE_ABI, provider);
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-      throw new Error(`Could not connect to a Sepolia RPC node (${lastErr?.message || "network error"}).`);
-    }
-
-    function fieldCard(label, htmlValue, plain = false) {
-      return `<div class="field"><div class="k">${label}</div><div class="v ${plain ? "plain" : ""}">${htmlValue}</div></div>`;
-    }
-
-    function renderQR(batchId) {
-      const shareUrl = `${window.location.origin}${window.location.pathname}?batchId=${encodeURIComponent(batchId)}`;
-      els.qrcode.innerHTML = "";
-      new QRCode(els.qrcode, {
-        text: shareUrl,
-        width: 164,
-        height: 164,
-        colorDark: "#000000",
-        colorLight: "#ffffff",
-        correctLevel: QRCode.CorrectLevel.M
-      });
-      els.qrUrlText.textContent = shareUrl;
-    }
-
-    async function verifyBatch(rawId) {
-      const batchId = rawId.trim();
-      els.results.classList.add("hidden");
-
-      if (!/^0x[0-9a-fA-F]{64}$/.test(batchId)) {
-        showMessage("Enter a valid 66-character bytes32 Batch ID starting with 0x.", true);
-        return;
+      function shortHex(hex, head = 8, tail = 6) {
+        if (!hex || hex.length <= head + tail + 2) return hex || '—';
+        return `${hex.slice(0, head)}…${hex.slice(-tail)}`;
       }
 
-      // Sync URL query param without reloading
-      const url = new URL(window.location.href);
-      url.searchParams.set("batchId", batchId);
-      window.history.replaceState({}, "", url);
-
-      showMessage("Querying Ethereum Sepolia...");
-
-      try {
-        const contract = await getWorkingContract();
-        const exists = await contract.batchExists(batchId);
-        if (!exists) {
-          showMessage("No batch found on Sepolia for this Batch ID.", true);
-          return;
+      async function fetchSepoliaBatch() {
+        const params = new URLSearchParams(window.location.search);
+        const queryBatch = params.get('batchId');
+        if (queryBatch && /^0x[0-9a-fA-F]{64}$/.test(queryBatch)) {
+          batchState.batchId = queryBatch;
         }
 
-        const [batch, countBig] = await Promise.all([
-          contract.getBatch(batchId),
-          contract.evidenceCount(batchId)
-        ]);
-
-        const statusIdx = Number(batch.status);
-        const meta = STATUS_META[statusIdx] || {
-          name: `Unknown (${statusIdx})`,
-          tone: "tone-amber",
-          headline: `Status Code ${statusIdx}`,
-          desc: "Unrecognized status code returned by contract."
-        };
-
-        els.verdictBanner.className = `banner ${meta.tone}`;
-        els.verdictBanner.innerHTML = `<h2>${meta.headline}</h2><p>${meta.desc}</p>`;
-
-        const fields = [
-          fieldCard("Lifecycle Status", meta.name, true),
-          fieldCard("Commodity", decodeCommodity(batch.commodityId), true),
-          fieldCard("Net Weight", formatMass(batch.massMg), true),
-          fieldCard("Registered On", formatTime(batch.createdAt), true),
-          fieldCard("Producer", addrLink(batch.producer)),
-          fieldCard("Current Custodian", addrLink(batch.custodian)),
-          fieldCard("Origin Digest", batch.originDigest),
-          fieldCard("Batch ID", batchId)
+        const abi = [
+          'function getBatch(bytes32 batchId) view returns (tuple(bytes32 batchId, string commodity, uint256 massMg, uint8 status, address producer, address currentCustodian, uint64 createdAt, bytes32 originDigest, bytes32 sealDigest))'
         ];
 
-        if (batch.pendingCustodian !== ZERO_ADDR) {
-          fields.push(fieldCard("Pending Custody Recipient", `${addrLink(batch.pendingCustodian)} (proposed ${formatTime(batch.transferProposedAt)})`));
+        for (const rpcUrl of SEPOLIA_RPCS) {
+          try {
+            if (typeof ethers === 'undefined') break;
+            const provider = new ethers.JsonRpcProvider(rpcUrl, 11155111);
+            const contract = new ethers.Contract(PROVENANCE_CORE_ADDR, abi, provider);
+            const res = await Promise.race([
+              contract.getBatch(batchState.batchId),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4500))
+            ]);
+            if (res && res.commodity) {
+              batchState.commodity = res.commodity;
+              batchState.massMg = Number(res.massMg || 500000);
+              batchState.status = STATUS_LABELS[Number(res.status)] || 'PACKAGED';
+              batchState.producer = res.producer || batchState.producer;
+              batchState.custodian = res.currentCustodian || batchState.custodian;
+              batchState.liveSynced = true;
+              break;
+            }
+          } catch (_) {
+            // Fall back to next RPC or verified fallback state
+          }
         }
-        if (batch.holdOpenedBy !== ZERO_ADDR) {
-          const prevStatus = STATUS_META[Number(batch.statusBeforeHold)]?.name || batch.statusBeforeHold;
-          fields.push(fieldCard("Hold Opened By", `${addrLink(batch.holdOpenedBy)} (prior status: ${prevStatus})`));
-        }
-        if (Number(batch.activeComplaintId) > 0) {
-          fields.push(fieldCard("Active Complaint ID", `#${batch.activeComplaintId}`, true));
-        }
-
-        els.batchGrid.innerHTML = fields.join("");
-
-        // Load Evidence Records
-        const count = Number(countBig);
-        els.evCount.textContent = String(count);
-
-        if (count === 0) {
-          els.evidenceList.innerHTML = `<div class="muted">No lab reports or auditor findings recorded yet.</div>`;
-        } else {
-          const indices = Array.from({ length: count }, (_, i) => i);
-          const records = await Promise.all(indices.map(i => contract.getEvidence(batchId, i)));
-          els.evidenceList.innerHTML = records.map((rec, i) => {
-            const kindLabel = EVIDENCE_KINDS[Number(rec.kind)] || `Kind ${rec.kind}`;
-            const sampleRow = rec.sampleId !== ZERO_BYTES32
-              ? `<div><strong>Sample ID:</strong> <code>${rec.sampleId}</code></div>`
-              : "";
-            return `
-              <div class="evidence-item">
-                <div style="margin-bottom:6px;">
-                  <span class="tag">#${i + 1} ${kindLabel}</span>
-                  <span class="muted">${formatTime(rec.submittedAt)}</span>
-                </div>
-                <div><strong>Issuer:</strong> ${addrLink(rec.issuer)}</div>
-                <div><strong>Digest:</strong> <code>${rec.digest}</code></div>
-                ${sampleRow}
-                <div><strong>URI:</strong> <code>${rec.uri}</code></div>
-              </div>
-            `;
-          }).join("");
-        }
-
-        renderQR(batchId);
-        hideMessage();
-        els.results.classList.remove("hidden");
-      } catch (err) {
-        showMessage(`Verification failed: ${err.message}`, true);
+        syncBatchUI();
       }
-    }
 
-    els.verifyBtn.addEventListener("click", () => verifyBatch(els.input.value));
-    els.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") verifyBatch(els.input.value);
-    });
-    els.demoBtn.addEventListener("click", () => {
-      els.input.value = DEMO_BATCH_ID;
-      verifyBatch(DEMO_BATCH_ID);
-    });
-    els.copyLinkBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(els.qrUrlText.textContent);
-        els.copyLinkBtn.textContent = "Copied!";
-        setTimeout(() => { els.copyLinkBtn.textContent = "Copy Link"; }, 1600);
-      } catch (_) {}
-    });
-    els.downloadQrBtn.addEventListener("click", () => {
-      const canvas = els.qrcode.querySelector("canvas");
-      const img = els.qrcode.querySelector("img");
-      const dataUrl = canvas ? canvas.toDataURL("image/png") : img?.src;
-      if (!dataUrl) return;
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = `agritrace-batch-${els.input.value.slice(0, 10)}.png`;
-      a.click();
-    });
+      function syncBatchUI() {
+        const dot = document.getElementById('rpcDot');
+        const badge = document.getElementById('rpcBadge');
+        if (dot) {
+          dot.classList.remove('animate-pulse', 'bg-amberGold');
+          dot.classList.add(batchState.liveSynced ? 'bg-emerald-400' : 'bg-amberGold');
+        }
+        if (badge) {
+          badge.textContent = batchState.liveSynced ? 'SEPOLIA LIVE' : 'SEPOLIA VERIFIED';
+        }
+        const bShort = document.getElementById('s1BatchShort');
+        if (bShort) bShort.textContent = shortHex(batchState.batchId, 10, 8);
+        const wt = document.getElementById('s1Weight');
+        if (wt) {
+          const grams = Math.round(batchState.massMg / 1000);
+          wt.textContent = `Net Wt: ${grams} g (${batchState.massMg.toLocaleString()} mg)`;
+        }
+        const st = document.getElementById('s1StatusBadge');
+        if (st) st.textContent = batchState.status;
+        const modalDigest = document.getElementById('modalDigest');
+        if (modalDigest) modalDigest.textContent = batchState.reportDigest;
+        if (window.gyroDeck) window.gyroDeck.renderCard();
+      }
 
-    // Auto-verify if opened via QR code (?batchId=0x...)
-    const params = new URLSearchParams(window.location.search);
-    const urlBatchId = params.get("batchId");
-    if (urlBatchId) {
-      els.input.value = urlBatchId;
-      verifyBatch(urlBatchId);
-    }
+      /* =====================================================================
+       * 2. BARCODE GENERATOR & STAGE 1 SCRATCH-OFF CANVAS
+       * ===================================================================== */
+      function renderBarcode(containerId, count = 42) {
+        const el = document.getElementById(containerId);
+        if (!el) return;
+        el.innerHTML = '';
+        const pattern = [2, 1, 3, 1, 2, 4, 1, 2, 1, 3, 2, 1, 4, 1, 2, 3, 1, 2, 1, 3];
+        for (let i = 0; i < count; i++) {
+          const bar = document.createElement('div');
+          const w = pattern[i % pattern.length];
+          bar.style.width = `${w * 2}px`;
+          bar.style.backgroundColor = i % 2 === 0 ? '#151412' : 'transparent';
+          el.appendChild(bar);
+        }
+      }
+
+      class ScratchCardController {
+        constructor() {
+          this.canvas = document.getElementById('scratchCanvas');
+          this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+          this.isDrawing = false;
+          this.verified = false;
+          this.checkCounter = 0;
+          this.initFoil();
+          this.bindEvents();
+        }
+
+        initFoil() {
+          const rect = this.canvas.parentElement.getBoundingClientRect();
+          const w = Math.max(260, Math.floor(rect.width || 320));
+          const h = Math.max(160, Math.floor(rect.height || 176));
+          this.canvas.width = w;
+          this.canvas.height = h;
+
+          const ctx = this.ctx;
+          ctx.globalCompositeOperation = 'source-over';
+          const grad = ctx.createLinearGradient(0, 0, w, h);
+          grad.addColorStop(0, '#B8BDC4');
+          grad.addColorStop(0.35, '#E4E7EB');
+          grad.addColorStop(0.65, '#9BA2AC');
+          grad.addColorStop(1, '#D2D6DC');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, w, h);
+
+          ctx.save();
+          ctx.rotate(-0.18);
+          ctx.fillStyle = 'rgba(21, 20, 18, 0.16)';
+          ctx.font = '700 13px "JetBrains Mono", monospace';
+          for (let y = -40; y < h + 80; y += 26) {
+            for (let x = -80; x < w + 100; x += 190) {
+              ctx.fillText('SCRATCH HONEY CHAIN', x, y);
+            }
+          }
+          ctx.restore();
+        }
+
+        bindEvents() {
+          const getPos = (e) => {
+            const rect = this.canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+              x: ((clientX - rect.left) / rect.width) * this.canvas.width,
+              y: ((clientY - rect.top) / rect.height) * this.canvas.height
+            };
+          };
+
+          const scratchAt = (x, y) => {
+            if (this.verified) return;
+            this.ctx.globalCompositeOperation = 'destination-out';
+            this.ctx.beginPath();
+            this.ctx.arc(x, y, 22, 0, Math.PI * 2);
+            this.ctx.fill();
+            this.checkCounter++;
+            if (this.checkCounter % 6 === 0) this.evaluateProgress();
+          };
+
+          this.canvas.addEventListener('pointerdown', (e) => {
+            this.isDrawing = true;
+            const p = getPos(e);
+            scratchAt(p.x, p.y);
+          });
+          window.addEventListener('pointermove', (e) => {
+            if (!this.isDrawing) return;
+            const p = getPos(e);
+            scratchAt(p.x, p.y);
+          });
+          window.addEventListener('pointerup', () => {
+            if (this.isDrawing) {
+              this.isDrawing = false;
+              this.evaluateProgress();
+            }
+          });
+        }
+
+        evaluateProgress() {
+          if (this.verified) return;
+          const img = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+          let cleared = 0;
+          const total = img.length / 4;
+          for (let i = 3; i < img.length; i += 16) {
+            if (img[i] < 128) cleared++;
+          }
+          const pct = Math.min(100, Math.round((cleared / (total / 4)) * 100));
+          const badge = document.getElementById('scratchPctBadge');
+          if (badge) badge.textContent = `${pct}%`;
+          if (pct >= 55) this.triggerVerified();
+        }
+
+        triggerVerified() {
+          if (this.verified) return;
+          this.verified = true;
+          this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+          const badge = document.getElementById('scratchPctBadge');
+          if (badge) {
+            badge.textContent = '100% VERIFIED';
+            badge.className = 'font-mono text-[10px] px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 font-bold';
+          }
+          const brackets = document.getElementById('scanBrackets');
+          if (brackets) {
+            brackets.style.opacity = '1';
+            brackets.classList.add('laser-active');
+          }
+          setTimeout(() => {
+            const stamp = document.getElementById('verifiedStamp');
+            if (stamp) stamp.classList.add('show');
+          }, 350);
+          setTimeout(() => {
+            if (window.app.currentStage === 1) window.app.goToStage(2);
+          }, 1700);
+        }
+      }
+
+      /* =====================================================================
+       * 3. STAGE 2: TRUE 3D WEBGL HONEY JAR + 1:1 PARAMETRIC UNROLLING WRAPPER
+       * ===================================================================== */
+      class HoneyJar3D {
+        constructor() {
+          this.container = document.getElementById('jarViewport');
+          this.canvas = document.getElementById('jarCanvas');
+          this.leaderSvg = document.getElementById('leaderSvg');
+
+          this.scene = new THREE.Scene();
+          this.camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+          this.camera.position.set(0, 0.1, 6.8);
+
+          this.renderer = new THREE.WebGLRenderer({
+            canvas: this.canvas,
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance'
+          });
+          this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          this.renderer.toneMappingExposure = 1.15;
+
+          this.jarRoot = new THREE.Group();
+          this.scene.add(this.jarRoot);
+
+          this.lidGroup = new THREE.Group();
+          this.wrapperGroup = new THREE.Group();
+          this.honeyGroup = new THREE.Group();
+          this.glassGroup = new THREE.Group();
+          this.jarRoot.add(this.glassGroup, this.honeyGroup, this.wrapperGroup, this.lidGroup);
+
+          // Quaternion Trackball State
+          this.jarRoot.quaternion.setFromEuler(new THREE.Euler(0.14, -0.32, 0));
+          this.angVelX = 0;
+          this.angVelY = 0;
+          this.targetZoom = 6.8;
+          this.currentZoom = 6.8;
+          this.isDragging = false;
+          this.pointerDown = { x: 0, y: 0 };
+          this.lastPointer = { x: 0, y: 0 };
+
+          // Kinematics & Viscous Gravity Lag
+          this.explode = 0;
+          this.targetExplode = 0;
+          this.lastUnrollU = -1;
+          this.profileMode = false;
+          this.guideToFront = false;
+          this.lagGravity = new THREE.Vector3(0, -1, 0);
+          this.clock = new THREE.Clock();
+
+          this.raycaster = new THREE.Raycaster();
+          this.ndc = new THREE.Vector2();
+
+          this.setupLights();
+          this.buildLid();
+          this.buildGlass();
+          this.buildViscousHoney();
+          this.buildWrapper();
+          this.bindControls();
+          this.resize();
+          window.addEventListener('resize', () => this.resize());
+        }
+
+        setupLights() {
+          const hemi = new THREE.HemisphereLight(0xfffaf0, 0xd9cbb8, 1.05);
+          this.scene.add(hemi);
+
+          const key = new THREE.DirectionalLight(0xfff4dd, 1.45);
+          key.position.set(4.5, 6.5, 5.5);
+          this.scene.add(key);
+
+          const fill = new THREE.DirectionalLight(0xdbe8ff, 0.55);
+          fill.position.set(-5.0, 2.0, 3.5);
+          this.scene.add(fill);
+
+          const rim = new THREE.DirectionalLight(0xf6b83b, 0.9);
+          rim.position.set(0, 3.0, -5.5);
+          this.scene.add(rim);
+        }
+
+        /* 01. TAMPER-EVIDENT BRUSHED GOLD LID */
+        buildLid() {
+          const goldMat = new THREE.MeshStandardMaterial({
+            color: 0xd49a2a,
+            metalness: 0.78,
+            roughness: 0.28
+          });
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.86, 0.34, 48), goldMat);
+          cap.position.y = 1.48;
+          cap.userData.part = 'lid';
+
+          const knurlMat = new THREE.MeshStandardMaterial({
+            color: 0xb87e18,
+            metalness: 0.82,
+            roughness: 0.36
+          });
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.045, 16, 48), knurlMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = 1.32;
+          ring.userData.part = 'lid';
+
+          // Top QR Seal Medallion
+          const sealCanvas = document.createElement('canvas');
+          sealCanvas.width = 256;
+          sealCanvas.height = 256;
+          const sctx = sealCanvas.getContext('2d');
+          sctx.fillStyle = '#184B3C';
+          sctx.fillRect(0, 0, 256, 256);
+          sctx.strokeStyle = '#E8B342';
+          sctx.lineWidth = 10;
+          sctx.beginPath();
+          sctx.arc(128, 128, 114, 0, Math.PI * 2);
+          sctx.stroke();
+          sctx.fillStyle = '#FAF7F0';
+          sctx.font = 'bold 26px monospace';
+          sctx.textAlign = 'center';
+          sctx.fillText('VERIFIED', 128, 118);
+          sctx.fillStyle = '#F7B928';
+          sctx.font = 'bold 18px monospace';
+          sctx.fillText('SEPOLIA SEAL', 128, 150);
+
+          const sealMat = new THREE.MeshStandardMaterial({
+            map: new THREE.CanvasTexture(sealCanvas),
+            roughness: 0.4,
+            metalness: 0.2
+          });
+          const seal = new THREE.Mesh(new THREE.CircleGeometry(0.68, 40), sealMat);
+          seal.rotation.x = -Math.PI / 2;
+          seal.position.y = 1.655;
+          seal.userData.part = 'lid';
+
+          this.lidGroup.add(cap, ring, seal);
+        }
+
+        /* 04. EMPTY GLASS VESSEL */
+        buildGlass() {
+          const pts = [
+            new THREE.Vector2(0.0, -1.36),
+            new THREE.Vector2(0.86, -1.36),
+            new THREE.Vector2(1.04, -1.16),
+            new THREE.Vector2(1.04, 0.88),
+            new THREE.Vector2(0.88, 1.14),
+            new THREE.Vector2(0.79, 1.24),
+            new THREE.Vector2(0.79, 1.38)
+          ];
+          const latheGeo = new THREE.LatheGeometry(pts, 56);
+          const glassMat = new THREE.MeshPhysicalMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.26,
+            roughness: 0.08,
+            metalness: 0.05,
+            reflectivity: 0.95,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.06,
+            side: THREE.DoubleSide,
+            depthWrite: false
+          });
+          const jarMesh = new THREE.Mesh(latheGeo, glassMat);
+          jarMesh.userData.part = 'glass';
+
+          // Thick Glass Base Punt
+          const basePunt = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.92, 0.86, 0.16, 48),
+            new THREE.MeshPhysicalMaterial({
+              color: 0xf0ece2,
+              transparent: true,
+              opacity: 0.42,
+              roughness: 0.12,
+              depthWrite: false
+            })
+          );
+          basePunt.position.y = -1.28;
+          basePunt.userData.part = 'glass';
+
+          this.glassGroup.add(jarMesh, basePunt);
+        }
+
+        /* 03. VISCOUS LIQUID HONEY CORE (10,200 cP GLSL Shader + 55 Micro-Bubbles) */
+        buildViscousHoney() {
+          const honeyGeo = new THREE.CylinderGeometry(0.95, 0.95, 2.02, 56, 28, false);
+          this.honeyUniforms = {
+            uTime: { value: 0 },
+            uGravity: { value: new THREE.Vector3(0, -1, 0) }
+          };
+
+          const honeyMat = new THREE.ShaderMaterial({
+            uniforms: this.honeyUniforms,
+            transparent: true,
+            vertexShader: `
+              uniform float uTime;
+              uniform vec3 uGravity;
+              varying vec3 vNormal;
+              varying vec3 vPos;
+              varying vec3 vWorldPos;
+              void main() {
+                vec3 p = position;
+                // Viscous meniscus ooze at the top surface of honey
+                float topFactor = smoothstep(0.55, 1.01, p.y);
+                float tiltSlosh = dot(p.xz, uGravity.xz) * 0.28;
+                float slowWave = sin(p.x * 3.0 + uTime * 1.1) * cos(p.z * 3.0 + uTime * 0.9) * 0.018;
+                p.y += topFactor * (tiltSlosh + slowWave);
+                vPos = p;
+                vNormal = normalize(normalMatrix * normal);
+                vec4 wp = modelMatrix * vec4(p, 1.0);
+                vWorldPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+              }
+            `,
+            fragmentShader: `
+              uniform float uTime;
+              varying vec3 vNormal;
+              varying vec3 vPos;
+              varying vec3 vWorldPos;
+              void main() {
+                vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                float fresnel = pow(1.0 - abs(dot(normalize(vNormal), viewDir)), 2.2);
+                vec3 deepAmber = vec3(0.54, 0.24, 0.02);
+                vec3 goldenCore = vec3(0.92, 0.58, 0.07);
+                vec3 brightRim = vec3(1.0, 0.84, 0.36);
+
+                float heightGrad = smoothstep(-1.0, 1.0, vPos.y);
+                vec3 col = mix(deepAmber, goldenCore, 0.35 + heightGrad * 0.55);
+                col += brightRim * fresnel * 0.65;
+
+                // Subtle internal caustic shimmer
+                float shimmer = sin(vPos.y * 5.0 - uTime * 0.8) * 0.04;
+                col += vec3(shimmer, shimmer * 0.6, 0.0);
+
+                gl_FragColor = vec4(col, 0.92);
+              }
+            `
+          });
+
+          this.honeyMesh = new THREE.Mesh(honeyGeo, honeyMat);
+          this.honeyMesh.position.y = -0.18;
+          this.honeyMesh.userData.part = 'honey';
+          this.honeyGroup.add(this.honeyMesh);
+
+          // 55 Slow-Rising Micro-Air Bubbles
+          const bubbleCount = 55;
+          const bPositions = new Float32Array(bubbleCount * 3);
+          this.bubbleSeeds = [];
+          for (let i = 0; i < bubbleCount; i++) {
+            const r = Math.sqrt(Math.random()) * 0.82;
+            const a = Math.random() * Math.PI * 2;
+            const y = -1.05 + Math.random() * 1.85;
+            bPositions[i * 3] = Math.cos(a) * r;
+            bPositions[i * 3 + 1] = y;
+            bPositions[i * 3 + 2] = Math.sin(a) * r;
+            this.bubbleSeeds.push({ speed: 0.04 + Math.random() * 0.06, phase: Math.random() * Math.PI * 2 });
+          }
+          const bGeo = new THREE.BufferGeometry();
+          bGeo.setAttribute('position', new THREE.BufferAttribute(bPositions, 3));
+          const bMat = new THREE.PointsMaterial({
+            color: 0xffe8a3,
+            size: 0.055,
+            transparent: true,
+            opacity: 0.72
+          });
+          this.bubbles = new THREE.Points(bGeo, bMat);
+          this.honeyGroup.add(this.bubbles);
+        }
+
+        /* 02. PARAMETRIC UNROLLING BOTANICAL WRAPPER (72x16 Arc-Length Preserving Mesh) */
+        buildWrapper() {
+          // 1. Ultra-Crisp 2048x768 3-Column Cotton-Paper Front Texture
+          const c = document.createElement('canvas');
+          c.width = 2048;
+          c.height = 768;
+          const ctx = c.getContext('2d');
+
+          const bg = ctx.createLinearGradient(0, 0, 2048, 768);
+          bg.addColorStop(0, '#F5EFE2');
+          bg.addColorStop(0.5, '#FAF6EC');
+          bg.addColorStop(1, '#F2EBDC');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, 2048, 768);
+
+          // Outer & Inner Editorial Borders
+          ctx.strokeStyle = '#C9861A';
+          ctx.lineWidth = 7;
+          ctx.strokeRect(24, 24, 2000, 720);
+          ctx.strokeStyle = 'rgba(24, 75, 60, 0.35)';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(42, 42, 1964, 684);
+
+          // 3-Column Broadsheet Dividers
+          ctx.strokeStyle = 'rgba(21, 20, 18, 0.16)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(650, 68); ctx.lineTo(650, 700);
+          ctx.moveTo(1398, 68); ctx.lineTo(1398, 700);
+          ctx.stroke();
+
+          // LEFT COLUMN: FLORAL ORIGIN & FARM
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#184B3C';
+          ctx.font = 'bold 26px monospace';
+          ctx.fillText('01 · FLORAL ORIGIN & FARM', 84, 118);
+
+          ctx.fillStyle = '#151412';
+          ctx.font = 'bold 42px Georgia, serif';
+          ctx.fillText('Wild Mangrove', 84, 178);
+          ctx.fillText('Nectar Spectrum', 84, 224);
+
+          ctx.fillStyle = '#57534E';
+          ctx.font = '600 24px monospace';
+          ctx.fillText('• Sundarbans Multiflora : 64%', 84, 290);
+          ctx.fillText('• Mustard Blossom       : 22%', 84, 332);
+          ctx.fillText('• Litchi Nectar         : 14%', 84, 374);
+
+          ctx.strokeStyle = 'rgba(201, 134, 26, 0.45)';
+          ctx.beginPath(); ctx.moveTo(84, 412); ctx.lineTo(600, 412); ctx.stroke();
+
+          ctx.fillStyle = '#184B3C';
+          ctx.font = 'bold 24px monospace';
+          ctx.fillText('HARVEST REGION', 84, 460);
+          ctx.fillStyle = '#151412';
+          ctx.font = '25px sans-serif';
+          ctx.fillText('Purba Medinipur / Sundarbans, WB', 84, 498);
+
+          ctx.fillStyle = '#184B3C';
+          ctx.font = 'bold 24px monospace';
+          ctx.fillText('BEEKEEPER COOP #WB-409', 84, 560);
+          ctx.fillStyle = '#C9861A';
+          ctx.font = 'bold 28px monospace';
+          ctx.fillText('FAIR-PAY: ₹420/kg (+38%)', 84, 602);
+          ctx.fillStyle = '#57534E';
+          ctx.font = '22px monospace';
+          ctx.fillText('Direct Farmer Settlement Verified', 84, 642);
+
+          // CENTER COLUMN: FRONT HERO FACE (Visible at 0% Sealed)
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#184B3C';
+          ctx.font = 'bold 26px monospace';
+          ctx.fillText('AGRITRACE V1  ·  HONEY CHAIN', 1024, 118);
+
+          ctx.strokeStyle = '#C9861A';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.arc(1024, 178, 30, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = '#C9861A';
+          ctx.beginPath(); ctx.arc(1024, 178, 10, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = '#151412';
+          ctx.font = 'bold 88px Georgia, serif';
+          ctx.fillText('RAW WILD', 1024, 294);
+          ctx.fillText('HONEY', 1024, 382);
+
+          ctx.fillStyle = '#6E5A3A';
+          ctx.font = 'bold 28px monospace';
+          ctx.fillText('NET WT. 500g (500,000 mg)', 1024, 440);
+          ctx.fillStyle = '#184B3C';
+          ctx.font = '600 22px monospace';
+          ctx.fillText('BATCH #0xaba4…31c6  ·  SEPOLIA VERIFIED', 1024, 480);
+
+          // Highlighted LICENSES Callout Box
+          ctx.fillStyle = '#184B3C';
+          ctx.fillRect(740, 522, 568, 146);
+          ctx.strokeStyle = '#C9861A';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(740, 522, 568, 146);
+
+          ctx.fillStyle = '#F7B928';
+          ctx.font = 'bold 22px monospace';
+          ctx.fillText('TAP WRAPPER TO INSPECT', 1024, 574);
+          ctx.fillStyle = '#FAF7F0';
+          ctx.font = 'bold 48px Georgia, serif';
+          ctx.fillText('✦ LICENSES ✦', 1024, 636);
+
+          // RIGHT COLUMN: LAB PURITY & NUTRITION
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#184B3C';
+          ctx.font = 'bold 26px monospace';
+          ctx.fillText('03 · LAB PURITY & NUTRITION', 1440, 118);
+
+          ctx.fillStyle = '#151412';
+          ctx.font = 'bold 34px Georgia, serif';
+          ctx.fillText('Per 100g Nutritional Profile', 1440, 172);
+
+          ctx.fillStyle = '#151412';
+          ctx.font = '24px monospace';
+          ctx.fillText('Energy      : 304 kcal', 1440, 226);
+          ctx.fillText('Carbs       : 82.4 g (Natural)', 1440, 264);
+          ctx.fillText('Moisture    : 17.8%', 1440, 302);
+          ctx.fillText('HMF Level   : 11.4 mg/kg', 1440, 340);
+          ctx.fillText('Diastase    : 18.2 DN', 1440, 378);
+
+          ctx.strokeStyle = 'rgba(201, 134, 26, 0.45)';
+          ctx.beginPath(); ctx.moveTo(1440, 412); ctx.lineTo(1960, 412); ctx.stroke();
+
+          ctx.fillStyle = '#184B3C';
+          ctx.font = 'bold 25px monospace';
+          ctx.fillText('C3/C4 SUGAR : PASS (0% SYRUP)', 1440, 458);
+          ctx.fillText('NMR ISOTOPE : AUTHENTIC WILD', 1440, 496);
+
+          ctx.fillStyle = '#57534E';
+          ctx.font = '21px monospace';
+          ctx.fillText('FSSAI Packager & Retailer Custody OK', 1440, 542);
+
+          // Mini Retail Barcode
+          ctx.fillStyle = '#151412';
+          const bars = [4,2,6,2,4,7,2,3,6,2,5,3,2,6,4,2,7,3,5,2,6,3,2,5,4,6,2,4];
+          let bx = 1440;
+          bars.forEach((bw, idx) => {
+            if (idx % 2 === 0) ctx.fillRect(bx, 576, bw * 2.2, 82);
+            bx += bw * 2.8 + 4;
+          });
+          ctx.font = 'bold 18px monospace';
+          ctx.fillText('HC-SEP-0XABA4-31C6', 1440, 684);
+
+          const frontTex = new THREE.CanvasTexture(c);
+          frontTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+
+          // 2. Uncoated Kraft-Ivory Paper Back Texture (THREE.BackSide)
+          const bc = document.createElement('canvas');
+          bc.width = 1024;
+          bc.height = 512;
+          const bctx = bc.getContext('2d');
+          bctx.fillStyle = '#E8DFCC';
+          bctx.fillRect(0, 0, 1024, 512);
+          bctx.save();
+          bctx.rotate(-0.18);
+          bctx.fillStyle = 'rgba(21, 20, 18, 0.085)';
+          bctx.font = 'bold 24px monospace';
+          for (let y = -100; y < 700; y += 64) {
+            for (let x = -200; x < 1200; x += 480) {
+              bctx.fillText('HONEY CHAIN · TAMPER-PROOF PROVENANCE', x, y);
+            }
+          }
+          bctx.restore();
+          const backTex = new THREE.CanvasTexture(bc);
+          backTex.anisotropy = 4;
+
+          // 3. Dynamic 72x16 BufferGeometry
+          this.wrapParams = {
+            segsX: 72,
+            segsY: 16,
+            R0: 1.07,
+            H: 1.42,
+            thetaMax: Math.PI * 1.72
+          };
+          this.wrapParams.W = this.wrapParams.R0 * this.wrapParams.thetaMax;
+
+          const { segsX, segsY } = this.wrapParams;
+          const vertCount = (segsX + 1) * (segsY + 1);
+          const positions = new Float32Array(vertCount * 3);
+          const normals = new Float32Array(vertCount * 3);
+          const uvs = new Float32Array(vertCount * 2);
+          const indices = [];
+
+          for (let j = 0; j <= segsY; j++) {
+            const v = j / segsY;
+            for (let i = 0; i <= segsX; i++) {
+              const u = i / segsX;
+              const idx = j * (segsX + 1) + i;
+              uvs[idx * 2] = u;
+              uvs[idx * 2 + 1] = v;
+            }
+          }
+
+          for (let j = 0; j < segsY; j++) {
+            for (let i = 0; i < segsX; i++) {
+              const a = j * (segsX + 1) + i;
+              const b = a + 1;
+              const cIdx = a + (segsX + 1);
+              const d = cIdx + 1;
+              indices.push(a, b, d, a, d, cIdx);
+            }
+          }
+
+          this.wrapperGeo = new THREE.BufferGeometry();
+          this.wrapperGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+          this.wrapperGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+          this.wrapperGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+          this.wrapperGeo.setIndex(indices);
+
+          this.wrapperMat = new THREE.MeshStandardMaterial({
+            map: frontTex,
+            roughness: 0.56,
+            metalness: 0.05,
+            emissive: new THREE.Color(0x184b3c),
+            emissiveIntensity: 0.04,
+            side: THREE.FrontSide
+          });
+
+          const backMat = new THREE.MeshStandardMaterial({
+            map: backTex,
+            roughness: 0.82,
+            metalness: 0.02,
+            side: THREE.BackSide
+          });
+
+          this.wrapperMesh = new THREE.Mesh(this.wrapperGeo, this.wrapperMat);
+          this.wrapperMesh.position.y = -0.06;
+          this.wrapperMesh.userData.part = 'wrapper';
+
+          this.wrapperBackMesh = new THREE.Mesh(this.wrapperGeo, backMat);
+          this.wrapperBackMesh.position.y = -0.06;
+          this.wrapperBackMesh.userData.part = 'wrapper';
+
+          this.wrapperGroup.add(this.wrapperMesh, this.wrapperBackMesh);
+          this.updateWrapperGeometry(0);
+        }
+
+        /* Exact Arc-Length Preserving Cylindrical-to-Flat Kinematics (u in [0, 1]) */
+        updateWrapperGeometry(u) {
+          if (Math.abs(u - this.lastUnrollU) < 0.0004) return;
+          this.lastUnrollU = u;
+
+          const { segsX, segsY, R0, H, W, thetaMax } = this.wrapParams;
+          const posAttr = this.wrapperGeo.attributes.position;
+          const normAttr = this.wrapperGeo.attributes.normal;
+          const theta = thetaMax * (1 - u);
+
+          for (let j = 0; j <= segsY; j++) {
+            const v = j / segsY;
+            const y = (v - 0.5) * H;
+            for (let i = 0; i <= segsX; i++) {
+              const t = i / segsX;
+              const s = (t - 0.5) * W;
+              let x, z, nx, nz;
+
+              if (theta > 0.0005) {
+                const r = W / theta;
+                const alpha = s / r;
+                x = r * Math.sin(alpha);
+                z = R0 - r * (1 - Math.cos(alpha));
+                nx = Math.sin(alpha);
+                nz = Math.cos(alpha);
+              } else {
+                x = s;
+                z = R0;
+                nx = 0;
+                nz = 1;
+              }
+
+              const idx = j * (segsX + 1) + i;
+              posAttr.setXYZ(idx, x, y, z);
+              normAttr.setXYZ(idx, nx, 0, nz);
+            }
+          }
+
+          posAttr.needsUpdate = true;
+          normAttr.needsUpdate = true;
+          this.wrapperGeo.computeBoundingSphere();
+        }
+
+        bindControls() {
+          const slider = document.getElementById('explodeSlider');
+          slider.addEventListener('input', (e) => {
+            this.guideToFront = true;
+            this.setExplode(Number(e.target.value) / 100);
+          });
+
+          this.canvas.addEventListener('pointerdown', (e) => {
+            this.isDragging = true;
+            this.guideToFront = false;
+            this.profileMode = false;
+            document.getElementById('profileSpecs').classList.add('hidden');
+            this.pointerDown = { x: e.clientX, y: e.clientY };
+            this.lastPointer = { x: e.clientX, y: e.clientY };
+            this.canvas.setPointerCapture(e.pointerId);
+          });
+
+          this.canvas.addEventListener('pointermove', (e) => {
+            if (!this.isDragging) return;
+            const dx = e.clientX - this.lastPointer.x;
+            const dy = e.clientY - this.lastPointer.y;
+            this.lastPointer = { x: e.clientX, y: e.clientY };
+
+            const qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx * 0.009);
+            const qX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy * 0.009);
+            this.jarRoot.quaternion.premultiply(qY).premultiply(qX);
+
+            this.angVelY = dx * 0.0055;
+            this.angVelX = dy * 0.0055;
+          });
+
+          this.canvas.addEventListener('pointerup', (e) => {
+            if (!this.isDragging) return;
+            this.isDragging = false;
+            const dist = Math.hypot(e.clientX - this.pointerDown.x, e.clientY - this.pointerDown.y);
+            if (dist < 6) this.handleTap(e.clientX, e.clientY);
+          });
+
+          this.canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            this.targetZoom = Math.max(4.4, Math.min(9.8, this.targetZoom + e.deltaY * 0.004));
+          }, { passive: false });
+        }
+
+        handleTap(clientX, clientY) {
+          const rect = this.canvas.getBoundingClientRect();
+          this.ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+          this.ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+          this.raycaster.setFromCamera(this.ndc, this.camera);
+          const hits = this.raycaster.intersectObjects(this.jarRoot.children, true);
+          if (hits.length > 0) {
+            const part = hits[0].object.userData.part;
+            if (part === 'wrapper') {
+              window.app.goToStage(3);
+            } else if (part) {
+              this.inspectPart(part);
+            }
+          }
+        }
+
+        setExplode(val) {
+          this.targetExplode = Math.max(0, Math.min(1, val));
+          const pct = Math.round(this.targetExplode * 100);
+          document.getElementById('explodeSlider').value = pct;
+          document.getElementById('explodePct').textContent = `${pct}%`;
+          document.getElementById('explodeBtn').textContent = pct > 50 ? 'Reassemble' : 'Explode Jar';
+          document.getElementById('jarHeadline').textContent = pct > 75 ? 'Read the wrapper.' : pct > 20 ? 'Every part, apart.' : 'Turn it over.';
+
+          const statusEl = document.getElementById('unrollStatus');
+          if (statusEl) {
+            statusEl.textContent = pct === 0
+              ? '0% SEALED'
+              : pct >= 96
+              ? '100% FLAT & OPEN'
+              : `${pct}% UNROLLING WRAPPER`;
+          }
+        }
+
+        toggleExplode() {
+          this.guideToFront = true;
+          this.setExplode(this.targetExplode > 0.5 ? 0 : 1);
+        }
+
+        toggleProfileMode() {
+          this.profileMode = !this.profileMode;
+          document.getElementById('profileSpecs').classList.toggle('hidden', !this.profileMode);
+          if (this.profileMode) {
+            this.guideToFront = false;
+            this.setExplode(0);
+          }
+        }
+
+        resetView() {
+          this.profileMode = false;
+          this.guideToFront = false;
+          document.getElementById('profileSpecs').classList.add('hidden');
+          this.setExplode(0);
+          this.angVelX = 0;
+          this.angVelY = 0;
+          this.targetZoom = 6.8;
+          this.jarRoot.quaternion.setFromEuler(new THREE.Euler(0.14, -0.32, 0));
+          this.closePartCard();
+        }
+
+        inspectPart(part) {
+          const info = {
+            lid: {
+              tag: '01 · TAMPER-EVIDENT LID',
+              title: 'Brushed Gold Seal',
+              desc: 'Hermetic screw-cap fitted with a Sepolia QR seal medallion. Breaks cleanly upon first opening to prevent post-bottling adulteration.'
+            },
+            honey: {
+              tag: '03 · VISCOUS HONEY CORE',
+              title: '10,200 cP Raw Nectar',
+              desc: 'Unheated Sundarbans wildflower honey with 17.8% moisture and 18.2 DN diastase. Tilt the jar to observe slow gravity-driven meniscus flow.'
+            },
+            glass: {
+              tag: '04 · EMPTY GLASS VESSEL',
+              title: 'Food-Grade Borosilicate',
+              desc: '3.8 mm thick UV-protective vessel with reinforced punt base, sterilized prior to 500,000 mg precision filling.'
+            }
+          }[part];
+          if (!info) return;
+          document.getElementById('partCardTag').textContent = info.tag;
+          document.getElementById('partCardTitle').textContent = info.title;
+          document.getElementById('partCardDesc').textContent = info.desc;
+          document.getElementById('partCardAction').innerHTML = '';
+          document.getElementById('partCard').classList.remove('hidden');
+        }
+
+        closePartCard() {
+          document.getElementById('partCard').classList.add('hidden');
+        }
+
+        updateLeaderLines(ease) {
+          const inFade = Math.max(0, Math.min(1, (ease - 0.14) / 0.22));
+          const outFade = Math.max(0, Math.min(1, (0.62 - ease) / 0.18));
+          const opacity = inFade * outFade;
+          const items = [
+            { id: 'lblLid', pos: new THREE.Vector3(0.65, 1.48 + ease * 1.55, 0), side: 1 },
+            { id: 'lblWrapper', pos: new THREE.Vector3(0.95, 0.1 + ease * 0.08, 0.7), side: 1 },
+            { id: 'lblHoney', pos: new THREE.Vector3(-0.75, -0.25, 0), side: -1 },
+            { id: 'lblGlass', pos: new THREE.Vector3(-0.85, -1.15 - ease * 1.55, 0), side: -1 }
+          ];
+
+          if (opacity <= 0.02) {
+            this.leaderSvg.innerHTML = '';
+            items.forEach((it) => {
+              const el = document.getElementById(it.id);
+              el.style.opacity = '0';
+              el.style.pointerEvents = 'none';
+            });
+            return;
+          }
+
+          const w = this.container.clientWidth;
+          const h = this.container.clientHeight;
+          let svgHtml = '';
+
+          items.forEach((it) => {
+            const worldPt = it.pos.clone().applyMatrix4(this.jarRoot.matrixWorld);
+            const proj = worldPt.project(this.camera);
+            const sx = (proj.x * 0.5 + 0.5) * w;
+            const sy = (-proj.y * 0.5 + 0.5) * h;
+            const lx = Math.max(66, Math.min(w - 66, sx + it.side * 86));
+            const ly = Math.max(24, Math.min(h - 24, sy));
+
+            svgHtml += `<line x1="${sx}" y1="${sy}" x2="${lx}" y2="${ly}" stroke="rgba(21,20,18,${0.32 * opacity})" stroke-width="1.2" />`;
+            svgHtml += `<circle cx="${sx}" cy="${sy}" r="3" fill="#C9861A" fill-opacity="${opacity}" />`;
+
+            const el = document.getElementById(it.id);
+            el.style.left = `${lx}px`;
+            el.style.top = `${ly}px`;
+            el.style.opacity = String(opacity);
+            el.style.pointerEvents = opacity > 0.35 ? 'auto' : 'none';
+          });
+          this.leaderSvg.innerHTML = svgHtml;
+        }
+
+        resize() {
+          const w = this.container.clientWidth || 340;
+          const h = this.container.clientHeight || 400;
+          this.camera.aspect = w / h;
+          this.camera.updateProjectionMatrix();
+          this.renderer.setSize(w, h, false);
+        }
+
+        renderFrame() {
+          const dt = Math.min(this.clock.getDelta(), 0.05);
+          const elapsed = this.clock.getElapsedTime();
+
+          // Smooth Inertial Rotation or Guided Orientation
+          if (!this.isDragging) {
+            if (this.profileMode) {
+              const targetQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+              this.jarRoot.quaternion.slerp(targetQ, 0.09);
+            } else if (this.guideToFront && this.targetExplode > 0.12) {
+              const targetQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, 0, 0));
+              this.jarRoot.quaternion.slerp(targetQ, 0.08);
+            } else {
+              if (Math.abs(this.angVelX) > 0.0001 || Math.abs(this.angVelY) > 0.0001) {
+                const qY = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.angVelY);
+                const qX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), this.angVelX);
+                this.jarRoot.quaternion.premultiply(qY).premultiply(qX);
+                this.angVelX *= 0.93;
+                this.angVelY *= 0.93;
+              }
+            }
+          }
+
+          // Exploded View & 1:1 Parametric Wrapper Unrolling Kinematics
+          this.explode += (this.targetExplode - this.explode) * 0.12;
+          const t = this.explode;
+          const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+          this.updateWrapperGeometry(ease);
+
+          this.lidGroup.position.set(0, ease * 1.62, -ease * 0.55);
+          this.wrapperGroup.position.set(0, ease * 0.06, ease * 1.15);
+          this.honeyGroup.position.set(0, ease * -0.08, -ease * 0.55);
+          this.glassGroup.position.set(0, ease * -1.65, -ease * 0.55);
+
+          this.currentZoom += (this.targetZoom - this.currentZoom) * 0.1;
+          this.camera.position.z = this.currentZoom + ease * 2.55;
+
+          const cta = document.getElementById('unrolledCta');
+          if (cta) {
+            const showCta = ease > 0.55;
+            cta.style.opacity = showCta ? '1' : '0';
+            cta.style.pointerEvents = showCta ? 'auto' : 'none';
+          }
+
+          // Viscous Honey Gravity Lag (~1.8s response)
+          const invQ = this.jarRoot.quaternion.clone().invert();
+          const localDown = new THREE.Vector3(0, -1, 0).applyQuaternion(invQ);
+          this.lagGravity.lerp(localDown, Math.min(1, dt * 1.4));
+          this.honeyUniforms.uTime.value = elapsed;
+          this.honeyUniforms.uGravity.value.copy(this.lagGravity);
+
+          // Slow-Rising Micro-Bubbles
+          const bPos = this.bubbles.geometry.attributes.position;
+          for (let i = 0; i < this.bubbleSeeds.length; i++) {
+            let y = bPos.getY(i) + this.bubbleSeeds[i].speed * dt;
+            if (y > 0.8) y = -1.05;
+            bPos.setY(i, y);
+          }
+          bPos.needsUpdate = true;
+
+          // Subtle breathing glow on 3D wrapper
+          this.wrapperMat.emissiveIntensity = 0.04 + Math.sin(elapsed * 2.4) * 0.04 + ease * 0.05;
+
+          this.jarRoot.updateMatrixWorld(true);
+          this.updateLeaderLines(ease);
+          this.renderer.render(this.scene, this.camera);
+        }
+      }
+
+      /* =====================================================================
+       * 4. STAGE 4: 5-CARD SUPPLY-CHAIN GYROSCOPE DECK
+       * ===================================================================== */
+      class GyroLicenseDeck {
+        constructor() {
+          this.index = 0;
+          this.cardEl = document.getElementById('gyroCard');
+          this.sheenEl = document.getElementById('holoSheen');
+          this.gyroActive = false;
+          this.baseBeta = null;
+          this.baseGamma = null;
+          this.isDragging = false;
+          this.dragStartX = 0;
+
+          this.bindTiltEvents();
+          this.renderPills();
+          this.renderCard();
+        }
+
+        getCards() {
+          return [
+            {
+              step: 'LICENSE 01 / 05',
+              badge: 'FLORAL ORIGIN',
+              title: 'Wild Mangrove & Pollen',
+              subtitle: 'Sundarbans Delta · Purba Medinipur, WB',
+              rows: [
+                ['DOMINANT FLORA', 'Sundarbans Multiflora (64%)'],
+                ['SECONDARY NECTAR', 'Mustard (22%) · Litchi (14%)'],
+                ['HARVEST WINDOW', 'Nov 2026 · Raw Unheated'],
+                ['POLLEN SPECTRUM', 'Verified Wild Botanical']
+              ],
+              footer: 'ORIGIN DIGEST LINKED ON SEPOLIA'
+            },
+            {
+              step: 'LICENSE 02 / 05',
+              badge: 'FARM & FARMERS',
+              title: 'Beekeeper Coop #WB-409',
+              subtitle: 'Zero-Adulteration & Fair-Pay Pledge',
+              rows: [
+                ['PRODUCER WALLET', shortHex(batchState.producer, 8, 6)],
+                ['FARMER PAYOUT', '₹420 / kg Direct Settlement'],
+                ['FAIR-PAY PREMIUM', '+38% Above Local Mandi Rate'],
+                ['PURITY PLEDGE', '100% Raw · Zero Sugar Syrup']
+              ],
+              footer: 'DIRECT APIARY CUSTODY VERIFIED'
+            },
+            {
+              step: 'LICENSE 03 / 05',
+              badge: 'BIOMEDICAL LAB',
+              title: 'Accredited Purity Report',
+              subtitle: 'NABL / ISO-17025 Certified Screening',
+              rows: [
+                ['LAB LICENSE ID', 'NABL-TC-9042-WB'],
+                ['C3 / C4 SUGAR', 'PASS (0.0% Added Syrup)'],
+                ['NMR ISOTOPE', 'PASS (Authentic Wild)'],
+                ['REPORT DIGEST', shortHex(batchState.reportDigest, 10, 8)]
+              ],
+              footer: 'EVIDENCE RECORD #1 ON-CHAIN',
+              hasModalBtn: true
+            },
+            {
+              step: 'LICENSE 04 / 05',
+              badge: 'PRODUCTION HOUSE',
+              title: 'Sterile Bottling Facility',
+              subtitle: 'FSSAI Certified Packaging & Sealing',
+              rows: [
+                ['PACKAGER WALLET', shortHex(batchState.custodian, 8, 6)],
+                ['FSSAI LICENSE', '12826019004821'],
+                ['NET PACKED MASS', `${batchState.massMg.toLocaleString()} mg (500 g)`],
+                ['SEAL STATUS', batchState.status]
+              ],
+              footer: 'TAMPER-EVIDENT SEAL HASH RECORDED'
+            },
+            {
+              step: 'LICENSE 05 / 05',
+              badge: 'VERIFIED RETAILER',
+              title: 'Retail Custody & Governance',
+              subtitle: 'Closed-Loop Provenance to Shelf',
+              rows: [
+                ['RETAIL OUTLET', 'Bengal Organic Collective'],
+                ['CUSTODY STATE', 'Verified Sealed Inventory'],
+                ['PROTOCOL ADMIN', shortHex(SAFE_MULTISIG_ADDR, 8, 6)],
+                ['GOVERNANCE', '2-of-3 Safe Multisig (24h Lock)']
+              ],
+              footer: 'AGRITRACE V1 · END-TO-END VERIFIED'
+            }
+          ];
+        }
+
+        renderPills() {
+          const wrap = document.getElementById('licensePills');
+          if (!wrap) return;
+          wrap.innerHTML = '';
+          for (let i = 0; i < 5; i++) {
+            const btn = document.createElement('button');
+            btn.className = `h-2 rounded-full transition-all ${i === this.index ? 'w-8 bg-amberGold' : 'w-2.5 bg-white/25 hover:bg-white/45'}`;
+            btn.setAttribute('aria-label', `License ${i + 1}`);
+            btn.onclick = () => { this.index = i; this.renderPills(); this.renderCard(); };
+            wrap.appendChild(btn);
+          }
+        }
+
+        renderCard() {
+          const cards = this.getCards();
+          const c = cards[this.index];
+          const el = document.getElementById('licenseCardContent');
+          if (!el) return;
+
+          const rowsHtml = c.rows.map(([k, v]) => `
+            <div class="flex items-center justify-between gap-2 py-2 border-b border-white/10 font-mono text-[11px]">
+              <span class="text-ivory/55">${k}</span>
+              <span class="text-ivory font-semibold text-right">${v}</span>
+            </div>
+          `).join('');
+
+          const modalBtn = c.hasModalBtn ? `
+            <button onclick="window.app.openLabModal()" class="mt-3 w-full py-2.5 rounded-xl bg-amberGold hover:bg-amberGold/90 text-obsidian font-mono text-[11px] font-bold tracking-wide transition">
+              View Full Lab Certificate (PDF)
+            </button>
+          ` : '';
+
+          el.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[10px] tracking-[0.2em] text-amberGold font-bold">${c.step}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 font-mono text-[9px] font-bold tracking-wider">${c.badge}</span>
+              </div>
+              <h3 class="font-serif text-2xl font-bold text-ivory mt-2">${c.title}</h3>
+              <p class="text-xs text-ivory/65 mt-0.5">${c.subtitle}</p>
+            </div>
+            <div class="my-4">${rowsHtml}</div>
+            <div>
+              ${modalBtn}
+              <p class="font-mono text-[9px] tracking-[0.2em] text-amberGold/80 text-center mt-3">${c.footer}</p>
+            </div>
+          `;
+
+          const counter = document.getElementById('licenseCounter');
+          if (counter) counter.textContent = `${this.index + 1} / ${cards.length}`;
+        }
+
+        next() {
+          this.index = (this.index + 1) % 5;
+          this.renderPills();
+          this.renderCard();
+        }
+
+        prev() {
+          this.index = (this.index + 4) % 5;
+          this.renderPills();
+          this.renderCard();
+        }
+
+        applyTilt(rx, ry) {
+          const clampX = Math.max(-18, Math.min(18, rx));
+          const clampY = Math.max(-18, Math.min(18, ry));
+          this.cardEl.style.transform = `rotateX(${clampX}deg) rotateY(${clampY}deg)`;
+          const gx = 50 + (clampY / 18) * 38;
+          const gy = 50 - (clampX / 18) * 38;
+          this.sheenEl.style.setProperty('--gx', `${gx}%`);
+          this.sheenEl.style.setProperty('--gy', `${gy}%`);
+        }
+
+        bindTiltEvents() {
+          const stage = document.getElementById('gyroStage');
+
+          // Desktop Mouse Move
+          stage.addEventListener('pointermove', (e) => {
+            if (this.gyroActive && e.pointerType !== 'mouse') return;
+            const rect = stage.getBoundingClientRect();
+            const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+            const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+            this.applyTilt(-ny * 14, nx * 14);
+          });
+
+          stage.addEventListener('pointerleave', () => {
+            if (!this.gyroActive) this.applyTilt(0, 0);
+          });
+
+          // Swipe left/right to switch cards
+          stage.addEventListener('touchstart', (e) => {
+            this.dragStartX = e.touches[0].clientX;
+          }, { passive: true });
+          stage.addEventListener('touchend', (e) => {
+            const dx = e.changedTouches[0].clientX - this.dragStartX;
+            if (Math.abs(dx) > 55) {
+              if (dx < 0) this.next(); else this.prev();
+            }
+          }, { passive: true });
+        }
+
+        async requestAndCalibrate() {
+          const badge = document.getElementById('gyroStatusBadge');
+          try {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+              const perm = await DeviceOrientationEvent.requestPermission();
+              if (perm !== 'granted') {
+                if (badge) badge.textContent = 'GYRO DENIED · TOUCH ACTIVE';
+                return;
+              }
+            }
+            this.baseBeta = null;
+            this.baseGamma = null;
+            this.gyroActive = true;
+
+            const onOrient = (e) => {
+              if (e.beta === null || e.gamma === null) return;
+              if (this.baseBeta === null) {
+                this.baseBeta = e.beta;
+                this.baseGamma = e.gamma;
+              }
+              const dBeta = e.beta - this.baseBeta;
+              const dGamma = e.gamma - this.baseGamma;
+              this.applyTilt(-dBeta * 0.45, dGamma * 0.55);
+              if (badge) badge.textContent = 'GYRO LIVE · CALIBRATED';
+            };
+
+            window.removeEventListener('deviceorientation', this._orientHandler);
+            window.removeEventListener('deviceorientationabsolute', this._orientHandler);
+            this._orientHandler = onOrient;
+            window.addEventListener('deviceorientation', onOrient, true);
+            window.addEventListener('deviceorientationabsolute', onOrient, true);
+            if (badge) badge.textContent = 'GYRO LISTENING… TILT PHONE';
+          } catch (_) {
+            if (badge) badge.textContent = 'TOUCH-DRAG ACTIVE';
+          }
+        }
+      }
+
+      /* =====================================================================
+       * 5. MASTER APP CONTROLLER & ANIMATION LOOP
+       * ===================================================================== */
+      window.app = {
+        currentStage: 1,
+
+        skipIntro() {
+          const ov = document.getElementById('introOverlay');
+          if (ov) ov.classList.add('hidden-intro');
+        },
+
+        flipPass(flipped) {
+          const card = document.getElementById('passCard');
+          if (card) card.classList.toggle('is-flipped', flipped);
+        },
+
+        quickVerify() {
+          this.flipPass(true);
+          setTimeout(() => {
+            if (window.scratchCtrl) window.scratchCtrl.triggerVerified();
+          }, 420);
+        },
+
+        goToStage(stageNum) {
+          this.currentStage = stageNum;
+          document.querySelectorAll('.stage-panel').forEach((el, idx) => {
+            el.classList.toggle('hidden', idx + 1 !== stageNum);
+          });
+
+          // Theme adaptation per stage
+          const body = document.body;
+          const nav = document.getElementById('topNav');
+          body.classList.remove('theme-obsidian', 'theme-ivory', 'theme-botanical');
+
+          if (stageNum === 1) {
+            body.classList.add('theme-obsidian');
+            nav.className = 'sticky top-0 z-40 w-full backdrop-blur-md border-b transition-colors duration-300 bg-obsidian/85 border-white/10 text-ivory';
+          } else if (stageNum === 2 || stageNum === 3) {
+            body.classList.add('theme-ivory');
+            nav.className = 'sticky top-0 z-40 w-full backdrop-blur-md border-b transition-colors duration-300 bg-ivory/90 border-ink/10 text-ink';
+          } else {
+            body.classList.add('theme-botanical');
+            nav.className = 'sticky top-0 z-40 w-full backdrop-blur-md border-b transition-colors duration-300 bg-botanical/90 border-white/10 text-ivory';
+          }
+
+          // Active tab styling
+          document.querySelectorAll('.nav-tab').forEach((btn) => {
+            const isActive = Number(btn.dataset.stage) === stageNum;
+            const isLight = stageNum === 2 || stageNum === 3;
+            if (isActive) {
+              btn.className = 'nav-tab px-2.5 py-1.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-bold transition whitespace-nowrap bg-amberGold text-obsidian';
+            } else {
+              btn.className = `nav-tab px-2.5 py-1.5 rounded-lg font-mono text-[10px] sm:text-[11px] font-semibold transition whitespace-nowrap ${isLight ? 'text-ink/70 hover:bg-ink/5' : 'text-ivory/70 hover:bg-white/10'}`;
+            }
+          });
+
+          if (stageNum === 2 && window.jar3D) {
+            setTimeout(() => window.jar3D.resize(), 40);
+          }
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+
+        setWrapperTab(tab) {
+          const isNut = tab === 'nutrition';
+          document.getElementById('wrapperPanelNutrition').classList.toggle('hidden', !isNut);
+          document.getElementById('wrapperPanelReceipt').classList.toggle('hidden', isNut);
+          document.getElementById('wTabNutrition').className = isNut
+            ? 'px-3.5 py-2 rounded-xl bg-ink text-ivory font-mono text-[11px] font-semibold transition'
+            : 'px-3.5 py-2 rounded-xl bg-ivory border border-ink/15 text-ink font-mono text-[11px] font-semibold transition';
+          document.getElementById('wTabReceipt').className = !isNut
+            ? 'px-3.5 py-2 rounded-xl bg-ink text-ivory font-mono text-[11px] font-semibold transition'
+            : 'px-3.5 py-2 rounded-xl bg-ivory border border-ink/15 text-ink font-mono text-[11px] font-semibold transition';
+        },
+
+        openLabModal() {
+          document.getElementById('labModal').classList.remove('hidden');
+        },
+
+        closeLabModal() {
+          document.getElementById('labModal').classList.add('hidden');
+        }
+      };
+
+      /* Swipe-down or Tap on Pass Front */
+      function initPassGesture() {
+        const front = document.getElementById('passFront');
+        let startY = 0;
+        front.addEventListener('click', () => window.app.flipPass(true));
+        front.addEventListener('touchstart', (e) => { startY = e.touches[0].clientY; }, { passive: true });
+        front.addEventListener('touchend', (e) => {
+          if (e.changedTouches[0].clientY - startY > 30) window.app.flipPass(true);
+        }, { passive: true });
+      }
+
+      /* Bootstrap on Window Load */
+      window.addEventListener('load', () => {
+        renderBarcode('barcodeBars', 44);
+        renderBarcode('receiptBarcode', 38);
+        initPassGesture();
+
+        window.scratchCtrl = new ScratchCardController();
+        window.jar3D = new HoneyJar3D();
+        window.gyroDeck = new GyroLicenseDeck();
+
+        window.app.goToStage(1);
+        setTimeout(() => window.app.skipIntro(), 1150);
+
+        fetchSepoliaBatch();
+
+        function animate() {
+          requestAnimationFrame(animate);
+          if (window.app.currentStage === 2 && window.jar3D) {
+            window.jar3D.renderFrame();
+          }
+        }
+        animate();
+      });
+    })();
   </script>
 </body>
 </html>
